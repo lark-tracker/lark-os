@@ -880,7 +880,7 @@ footer b {
     <canvas id="boot" width="800" height="480" role="img" aria-label="The LarkOS boot animation: a pixel lark takes off from the end of the loading wave, flies over the word LarkOS, lands on the L and sings while the wave fills."></canvas>
     <button id="replay" class="ghost" type="button" hidden>Play it again</button>
   </div>
-  <p class="lead">LarkOS is free community firmware for the Polyend Tracker Mini. It puts your project's key under every note, adds a live granular send that listens to the input and a tape machine to the master bus. Enjoy nine exciting new synth plugins including a weird and wonderful dual wavetable synth, a classic rompler player, a fully synthesized 808 and 909 kit, and accurate physically modeled instruments.
+  <p class="lead">LarkOS is free community firmware for the Polyend Tracker Mini. It puts your project's key under every note, adds a live granular send that listens to the input and a tape machine to the master bus. Enjoy eleven exciting new synth plugins including a weird and wonderful dual wavetable synth, a classic rompler player, a fully synthesized 808 and 909 kit, and accurate physically modeled instruments.
   <br> 
     <br><a href="https://www.youtube.com/watch?v=DbWYuDt4IwE">See the YouTube video for a quick tour.</a>
     <br><br><a href="https://github.com/lark-tracker/lark-os/blob/main/LarkOS-Field-Guide.pdf">Get the LarkOS Field Guide .pdf here.</a>
@@ -964,7 +964,7 @@ footer b {
 
 <section class="band" id="instruments">
   <div class="wrap">
-    <h2>Nine new instruments and an actually usable randomizer</h2>
+    <h2>Eleven new instruments and an actually usable randomizer</h2>
     <p class="intro">Each is a plugin in <code>/System/Synths</code> and shows up in an instrument's Model list and each ships with dozens of presets. An intelligent randomizer tweaks parameters in seasonable ranges to produce usable sounds, not noisy garble.</p>
 
     <div class="x0x">
@@ -979,6 +979,34 @@ footer b {
 
     <ul class="browser">
     <li>
+        <h3>Ceol</h3>
+        <div>
+          <p>The instruments of an Irish session, modeled not sampled: fiddle, tin whistle, wooden flute, Celtic harp, bouzouki, bodhrán and uilleann pipes, one at a time in a single voice slot. The whistle and flute are an air jet across a bore, the pipes a double reed over three drones, and the harp and bouzouki plucked strings through a body.<sup><a href="#fn-ceol">3</a></sup> The ornaments come from what you write, the way a player puts them on a tune. With Ornament on, a note written three times is a roll and a repeated note is cut. A chord played to the pipes puts its top note on the chanter and the rest on the regulators. The bodhrán answers General MIDI's drum keys, so a drum part plays it.</p>
+          <div class="clips">
+            <a class="clip" href="audio/ceol-whistle.mp3">Reel <span>Session Whistle</span></a>
+            <a class="clip" href="audio/ceol-fiddle.mp3">Jig <span>Fiddle</span></a>
+            <a class="clip" href="audio/ceol-pipes.mp3">Slow air <span>Uilleann Pipes</span></a>
+            <a class="clip" href="audio/ceol-harp.mp3">Air <span>Celtic Harp</span></a>
+            <a class="clip" href="audio/ceol-session.mp3">Session <span>three Ceols</span></a>
+          </div>
+        </div>
+        <span class="n">16 presets</span>
+      </li>
+      <li>
+        <h3>Gakki</h3>
+        <div>
+          <p>Five Japanese instruments, modeled not sampled: koto, shamisen, shakuhachi, a taiko kit and kokyu, one at a time in a single voice slot. The koto rings up to thirteen strings on a long paulownia body. The shamisen's strings buzz on the sawari as the bachi slaps the skin. The shakuhachi is an air jet on an end-blown bore, its notes off the five holes blown meri, darker and breathier.<sup><a href="#fn-gakki">4</a></sup> Technique plays the left hand and the breath from what you write: a step up from a ringing koto string is pressed, not plucked again, and quick shamisen strokes alternate down and up while slurred steps are plucked off or hammered on. Style chooses the koto's strings, the shamisen's school, the shakuhachi's repertoire and the kokyu's size.</p>
+          <div class="clips">
+            <a class="clip" href="audio/gakki-koto.mp3">Koto <span>Koto Iro</span></a>
+            <a class="clip" href="audio/gakki-shamisen.mp3">Shamisen <span>Shamisen</span></a>
+            <a class="clip" href="audio/gakki-shakuhachi.mp3">Shakuhachi <span>Shakuhachi</span></a>
+            <a class="clip" href="audio/gakki-taiko.mp3">Taiko <span>Taiko Hall</span></a>
+            <a class="clip" href="audio/gakki-kokyu.mp3">Kokyu <span>Kokyu</span></a>
+          </div>
+        </div>
+        <span class="n">9 presets</span>
+      </li>
+      <li>
         <h3>Soli</h3>
         <div>
           <p>A physically modeled violin, viola, cello or a double bass, bowed or plucked. Each note is a string under a bow whose grip and slip are calculated note by note. Using a friction curve calibrated to measurements of rosined bows (the method from McIntyre, Schumacher and Woodhouse's 1983 paper and Julius Smith's 1986 one)<sup><a href="#fn-soli">1</a></sup>, a fitting tool compared each harmonic of every note across of each instrument's range in free recordings against the same harmonic from the model, with the strings' ring times taken from the pizzicato recordings. On a track, a note that follows another without a gap is slurred (the finger moving while the bow keeps going). You set the bow's pressure and its place between fingerboard and bridge, the vibrato, the mute, and bowed or pizzicato from one step to the next. Invite Soli to three tracks and conduct a trio!</p>
@@ -1138,7 +1166,7 @@ footer b {
       <div>
         <div class="note" id="download">
           <h3>Downloads are now available, yay!</h3>
-          <p><a href="https://github.com/lark-tracker/lark-os/blob/main/LarkOS-1.1.0.zip">Download the LarkOS 1.0.3 package here.</a>
+          <p><a href="https://github.com/lark-tracker/lark-os/blob/main/LarkOS-1.1.0.zip">Download the LarkOS 1.1.0 package here.</a>
           <br><br><a href="https://github.com/lark-tracker/lark-os/blob/main/LarkOS-Synths-1.1.0.zip">Download LarkOS's original synths here for any *CE-based firmware!  (*post-11/12 beta build)</a>
             <br>            
           <br>Digging LarkOS or its synths? <a href="https://ko-fi.com/larktracker" target="_blank" rel="noopener noreferrer">Support the work on Ko-Fi here.</a></p>
@@ -1168,12 +1196,14 @@ footer b {
 
 <footer>
   <div class="wrap">
-    <p><b>LarkOS is free</b>, and its firmware or synth engines will never be sold. It is built on <a href="https://github.com/polyend/tracker-ce">Polyend Tracker Community Edition</a> and keeps its licence and notices. Plaits and Rings are Émilie Gillet's work for Mutable Instruments, under the MIT licence. Polyend's six prebuilt plugins ship unmodified under Polyend's own licence. Soli, June, Hexa, Ham, Road, Rack and x0x are original DSP.</p>
+    <p><b>LarkOS is free</b>, and its firmware or synth engines will never be sold. It is built on <a href="https://github.com/polyend/tracker-ce">Polyend Tracker Community Edition</a> and keeps its licence and notices. Plaits and Rings are Émilie Gillet's work for Mutable Instruments, under the MIT licence. Polyend's six prebuilt plugins ship unmodified under Polyend's own licence. Soli, June, Hexa, Ceol, Gakki, Ham, Road, Rack and x0x are original DSP of LarkOS.</p>
     <p>LarkOS is an independent project, not affiliated with or endorsed by Polyend. Polyend, Tracker and Tracker Mini are Polyend's names, used here only to say what LarkOS runs on. Roland and JV-880 are Roland's; Rack contains no Roland code or data.</p>
     <p>It comes as is, without warranty of any kind, and you flash it at your own risk. Custom firmware isn't covered by Polyend's warranty, and Polyend doesn't support LarkOS, so please bring questions here rather than to them. If your hardware ever needs it, Polyend offers paid out-of-warranty repair.</p>
     <p><a href="https://github.com/lark-tracker/lark-os">LarkOS on GitHub</a></p>
     <p class="note" id="fn-soli"><sup>1</sup> Soli's bow and string follow M. E. McIntyre, R. T. Schumacher and J. Woodhouse, “On the oscillations of musical instruments”, <i>Journal of the Acoustical Society of America</i> 74 (1983), 1325–1345, <a href="https://doi.org/10.1121/1.390157">doi:10.1121/1.390157</a>, and J. O. Smith, “Efficient simulation of the reed-bore and bow-string mechanisms”, Proc. ICMC 1986. Its bodies and string losses were measured from the <a href="https://github.com/sgossner/VSCO-2-CE">VSCO-2 Community Edition</a> samples by Versilian Studios (CC0). None of the samples is in Soli, and no code from any of them is used.</p>
         <p class="note" id="fn-road"><sup>2</sup> Road's model follows A. Falaize and T. Hélie, “Passive simulation of the nonlinear port-Hamiltonian modeling of a Rhodes Piano”, <i>Journal of Sound and Vibration</i> 390 (2017), 289–309, <a href="https://doi.org/10.1016/j.jsv.2016.11.008">doi:10.1016/j.jsv.2016.11.008</a>. Its numbers per key were measured from Jeff Learman's <a href="https://github.com/sfzinstruments/jlearman.jRhodes3d">jRhodes3d</a> recordings of a 1977 Mark I Stage 73. None of the recordings is in Road, and no code from either is used.</p>
+    <p class="note" id="fn-ceol"><sup>3</sup> Ceol's whistle, flute and pipes are delay-line models after N. H. Fletcher and T. D. Rossing, <i>The Physics of Musical Instruments</i> (2nd ed., Springer, 1998), and P. R. Cook, “A meta-wind-instrument physical model, and a meta-controller for real-time performance control”, Proc. ICMC 1992. The harp and bouzouki use commuted synthesis: J. O. Smith, “Efficient synthesis of stringed musical instruments”, Proc. ICMC 1993, and M. Karjalainen, V. Välimäki and Z. Jánosy, “Towards high-quality sound synthesis of the guitar and string instruments”, Proc. ICMC 1993, 56–63. No bouzouki body has been measured in print, so its body is estimated from small flat-top guitars: D. A. Russell's <a href="https://www.acs.psu.edu/drussell/guitars/hummingbird.html">modal analysis of a folk guitar</a>, I. Perry, <a href="https://orca.cardiff.ac.uk/70916/"><i>Sound radiation measurements on guitars and other stringed musical instruments</i></a> (PhD thesis, Cardiff University, 2014), and luthiers' published measurements. The whistle was checked against J. Timoney, T. Lysaght, L. Mac Manus and A. Schwarzbacher, <a href="https://dafx.de/paper-archive/2004/P_181.PDF">“Timbral attributes for objective quality assessment of the Irish tin whistle”</a>, Proc. DAFx-04, and the length of its ornaments against M. Gainza, E. Coyle and R. Lawlor, <a href="https://dafx.de/paper-archive/2004/P_185.PDF">“Single-note ornaments transcription for the Irish tin whistle based on onset detection”</a>, Proc. DAFx-04. The harp's decay and brightness were measured from the <a href="https://github.com/sgossner/VSCO-2-CE">VSCO-2 Community Edition</a> concert harp samples by Versilian Studios (CC0), and its soundboard's modes come from the University of New South Wales's music acoustics pages. The fiddle is Soli's violin (note 1). None of the samples is in Ceol, and no code from any of these is used.</p>
+    <p class="note" id="fn-gakki"><sup>4</sup> Gakki's shakuhachi is Ceol's jet (note 3) on the shakuhachi's bore, its holes and meri notes after S. Yoshikawa, <a href="https://doi.org/10.1007/978-3-319-47292-8_1">“Japanese flutes and their musical acoustic peculiarities”</a>, in A. Schneider (ed.), <i>Studies in Musical Acoustics and Psychoacoustics</i> (Springer, 2017), and its sharp cross-fingered notes after S. Yoshikawa and K. Kajiwara, <a href="https://www.jstage.jst.go.jp/article/ast/36/4/36_E1410/_article">“Cross fingerings and associated intonation anomaly in the shakuhachi”</a>, <i>Acoust. Sci. &amp; Tech.</i> 36 (2015), 314–325. The shamisen's sawari follows T. Taguti and Y. Tohnai, <a href="https://www.jstage.jst.go.jp/article/ast/22/3/22_3_199/_article">“Acoustical analysis on the sawari tone of Chikuzen biwa”</a>, <i>Acoust. Sci. &amp; Tech.</i> 22 (2001), 199–208; the koto's body, K. Coaldrake, <a href="https://www.pub.dega-akustik.de/ICA2019/data/articles/001444.pdf">“Measurement and modelling of the Japanese koto: problems and solutions”</a>, Proc. ICA 2019; the taiko's modes, T. D. Rossing, <a href="https://www.jstage.jst.go.jp/article/ast/22/3/22_3_177/_article">“Acoustics of percussion instruments: recent progress”</a>, <i>Acoust. Sci. &amp; Tech.</i> 22 (2001), 177–188. The kokyu is Soli's violin (note 1) through a skin. Some figures are estimates, as the plugin's README says, and no code from any of these is used.</p>
   </div>
 </footer>
 
