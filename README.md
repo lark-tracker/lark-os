@@ -1,7 +1,7 @@
 # LarkOS website
 
 The site at https://lark-tracker.github.io/lark-os/ for LarkOS, free community
-firmware for the Polyend Tracker Mini. LarkOS is an independent project, not
+firmware for the Polyend Tracker Mini and Tracker+. LarkOS is an independent project, not
 affiliated with or endorsed by Polyend.
 
 ## Editing
