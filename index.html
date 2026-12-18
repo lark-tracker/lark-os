@@ -924,39 +924,19 @@ footer b {
     <canvas id="boot" width="800" height="480" role="img" aria-label="The LarkOS boot animation: a pixel lark takes off from the end of the loading wave, flies over the word LarkOS, lands on the L and sings while the wave fills."></canvas>
     <button id="replay" class="ghost" type="button" hidden>Play it again</button>
   </div>
-  <p class="lead">LarkOS is free community firmware for the Polyend Tracker Mini and Tracker+. It puts your project's key under every note, plays little sequences inside each note with M8-style Tables, and adds a live granular send that listens to the input and a tape machine to the master bus. Enjoy 14 exciting new synth plugins including a weird and wonderful dual wavetable synth, a classic rompler player, a fully synthesized 808 and 909 kit, and accurate physically modeled instruments.
+  <p class="lead">LarkOS is free community firmware for the Polyend Tracker Mini and Tracker+. It keeps your project's key under every note, plays little sequences inside each steps with LSDJ/M8-style Tables, and adds a live granular send that listens to the input and a tape machine to the master bus. Enjoy 14 exciting new synth plugins including a weird and wonderful dual wavetable synth, a classic rompler player, a fully synthesized 808 and 909 kit, and accurate physically modeled instruments.
   <br> 
-    <br><a href="https://www.youtube.com/watch?v=DbWYuDt4IwE">See a video tour of 1.0.0.</a>
-    <br><br><a href="https://youtu.be/50Z8z56AJXk">See a video on the latest 1.3.0 features</a>
-    <br><br><a href="https://github.com/lark-tracker/lark-os/blob/main/LarkOS-Field-Guide.pdf">Get the LarkOS Field Guide .pdf here.</a>
+    <br><a href="https://www.youtube.com/watch?v=DbWYuDt4IwE">Video tour of 1.0.0.</a>
+    <br><br><a href="https://youtu.be/50Z8z56AJXk">Watch a video on the latest 1.3.0 features</a>
+    <br><br><a href="https://github.com/lark-tracker/lark-os/blob/main/LarkOS-Field-Guide.pdf">Get the latest LarkOS Field Guide .pdf here.</a>
   </p>
   <div class="ctas"><a class="btn" href="#install">Install LarkOS</a><a class="btn alt" href="#rack">Convert your JV-880 ROMs</a></div>
 </section>
 
 <section class="band" id="harmony">
   <div class="wrap">
-    <h2>Project key is under everything</h2>
+    <h2>Project key stays under everything</h2>
     <p class="intro">Set the scale and root note in Config › Project Settings and every note changes diatonically. Every harmony function follows, which live in the pattern editor on the pages behind More, and none of them opens a menu.</p>
-
-    <div class="screen" id="palette">
-      <div class="bar"><span id="pal-title" aria-live="polite">Chords</span><span class="keysel" role="group" aria-label="Key"><button type="button" data-key="0" aria-pressed="true">C major</button><button type="button" data-key="1" aria-pressed="false">A minor</button></span></div>
-      <div class="keys" aria-hidden="true"></div>
-      <p id="pal-colour" class="colour">Press a chord. Press it again for its next color.</p>
-      <div class="buttons" role="group" aria-label="The key's seven chords"></div>
-      <div class="foot"><button type="button" id="pal-hear" aria-pressed="false">Hear: off</button><span>The chords, colors and voicings come from LarkOS's harmony code, run on a computer for these two keys. The pink key is the bass note. The sound is a plain browser tone, not a Tracker instrument.</span></div>
-    </div>
-
-    <div class="stored">
-      <h3>A chord is one step on one track</h3>
-      <p>A chord lives as FX data on a single step, not spread across tracks. LarkOS shows you the name of each chord, not some random table value that means nothing musically. The note column holds the chord's lowest note, and the chord FX beside it holds a number that picks an entry from the firmware's chord library. Each entry is the list of notes to sound above that lowest note, so inversions and voicings are simply different entries, such as "root 5 above the bass".</p>
-      <p>When the pattern plays:</p>
-      <ul>
-        <li>On a synth or MIDI instrument, that one track plays the whole chord.</li>
-        <li>On a sample instrument, which has only one voice per track, LarkOS borrows the voices of idle tracks while it plays. Those tracks' steps stay empty in the pattern, and nothing is written to them.</li>
-      </ul>
-      <p>The only exception is playing chords in from a MIDI keyboard with several tracks selected, which puts one note on each track, as stock always has. With just one step selected, it writes the chord-FX step instead.</p>
-      <p class="small">Note: Stock firmware has a chord FX too, but its table stops at entry 67: triads, sevenths and their inversions. The 9ths, 11ths, 13ths, add9 and 6/9 chords and the shell and open voicings are LarkOS's entries 68 to 134, so a project that uses them won't play as written on stock firmware.</p>
-    </div>
 
     <div class="cols">
       <div><h3>Notes that stay in the key</h3><p>Where this all started: with a scale chosen, +1 and −1 move a note along the scale. In C major, C goes to D, E and F, never C#. A chord moves to the chord on the next degree, and +10 and −10 are still an octave. Notes from a MIDI keyboard (including the KB-1!) snap to the key. A Chromatic project, a track set to Drums, and empty steps work exactly as stock. </p></div>
