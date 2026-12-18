@@ -8,7 +8,7 @@
 <!--
   LarkOS Remote screen: one file, beside index.html (it uses the site's fonts/).
 
-  The Tracker (LarkOS beta 2.4.21t and later, Config > USB > Remote screen) sends
+  The Tracker (LarkOS beta 2.4.22t and later, Config > USB > Remote screen) sends
   the display lists it gives its screen chip, an FT812, over its USB serial port.
   This page opens that port with Web Serial and draws the lists as the chip does
   (createFT812, below), reading the fonts and pictures from the chip through the
@@ -118,6 +118,8 @@ select { font: 300 15px var(--tx); color: var(--face); background: var(--panel);
 .seq p { margin: 0; }
 table.map { border-collapse: collapse; font-size: 15px; }
 table.map td { padding: 5px 18px 5px 0; border-top: 2px solid var(--dot); vertical-align: top; }
+dialog { background: var(--panel); color: var(--ink); border: 3px solid var(--dot); box-shadow: 8px 8px 0 var(--indigo); padding: 26px; max-width: min(560px, 92vw); }
+dialog::backdrop { background: rgba(8,9,26,.75); }
 footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var(--dot) 3px,transparent 0) 0 0/7px 3px repeat-x; font-size: 15px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -146,9 +148,18 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
       <input type="file" id="ownfile" accept="image/*" hidden>
       <button class="btn quiet" id="full" type="button">Full screen</button>
       <button class="btn quiet" id="shot" type="button">Save a screenshot</button>
+      <button class="btn quiet" id="sound" type="button">Hear the Tracker</button>
       <button class="btn quiet" id="allports" type="button" hidden>Show every serial device</button>
     </div>
 
+    <p class="small" id="soundnote" hidden></p>
+    <dialog id="soundask">
+      <h3>Sound needs the microphone permission</h3>
+      <p>The Tracker sends its sound to this computer as a USB sound input, and a browser files every sound input under “microphone”. So to play the Tracker here, the browser will ask to use the microphone.</p>
+      <p>The page opens only the Tracker's input, never your computer's microphone, plays it to your speakers, and sends it nowhere.</p>
+      <p class="small">On the Tracker, Config › USB › Audio must be set to Output first.</p>
+      <div class="bar"><button class="btn" id="soundgo" type="button">Continue</button><button class="btn quiet" id="soundno" type="button">Not now</button></div>
+    </dialog>
     <div id="stage" data-backdrop="night">
       <div id="unit" data-finish="night">
         <div class="brand"><span>LarkOS remote</span><span id="model"></span></div>
@@ -167,10 +178,10 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
   <div class="wrap">
     <h2>How to</h2>
     <ol class="seq">
-      <li><p><b>Put LarkOS beta 2.4.21t or later on the Tracker.</b> The stable firmware has no Remote screen.</p></li>
+      <li><p><b>Put LarkOS beta 2.4.22t or later on the Tracker.</b> The stable firmware has no Remote screen.</p></li>
       <li><p><b>Turn it on:</b> Config › USB › Remote screen › On. The Tracker's USB starts again, so USB audio and MIDI drop out for a moment.</p></li>
       <li><p><b>Connect the Tracker to this computer by USB</b>, then press Connect above and choose the Tracker in the browser's list. After the first time the page finds it by itself.</p></li>
-      <li><p><b>Sound stays on the Tracker.</b> This page shows the screen and the keys; listen through the Tracker's own output. To record it on the computer, set Config › USB › Audio to Output and choose the Tracker as the input in your recording program.</p></li>
+      <li><p><b>To hear it here too,</b> set Config › USB › Audio to Output on the Tracker, then press Hear the Tracker. The browser asks for the microphone permission, because the Tracker's sound arrives as a sound input; the page says so first.</p></li>
     </ol>
     <div class="cols">
       <div>
@@ -557,7 +568,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var SYNC = 0xF5, SYNC2 = 0x4C, CHECK = 0xA5, PROTOCOL = 2;
+  var SYNC = 0xF5, SYNC2 = 0x4C, CHECK = 0xA5, PROTOCOL = 3;
   var T_HELLO = 1, T_FRAME = 2, T_MEMORY = 3, T_BINDINGS = 4, T_FORGET = 5, T_BYE = 6, T_HERE = 7, T_KEY = 8, T_STATS = 9;
   var P_OPEN = 0x81, P_READ = 0x82, P_BUTTON = 0x83, P_PAD = 0x84, P_ENCODER = 0x85, P_ALIVE = 0x86, P_CLOSE = 0x87, P_REFRESH = 0x88;
   var FILTERS = [{ usbVendorId: 0x16D0, usbProductId: 0x1118 }, { usbVendorId: 0x16D0, usbProductId: 0x1119 }];
@@ -729,6 +740,14 @@ if (typeof module !== 'undefined') module.exports = createFT812;
   }
   function unlightAll() { document.querySelectorAll('.k.lit').forEach(function (el) { el.classList.remove('lit'); }); }
 
+  // Bytes were lost between the Tracker and here: ask for the whole frame again (not more than twice a second).
+  var refreshAt = 0, refreshes = 0;
+  function refresh() {
+    var now = performance.now();
+    if (now - refreshAt < 500) { if (!refreshLater) refreshLater = setTimeout(function () { refreshLater = 0; refresh(); }, 500); return; }
+    refreshAt = now; refreshes++; unlightAll(); send(P_REFRESH, []);
+  }
+  var refreshLater = 0;
   var slow = false, rxBytes = 0, skipped = 0, keysSent = 0, keysEchoed = 0, aliveAt = 0, roundTrip = -1, lastFrameAt = 0;
   function packet(type, b) {
     lastHeard = performance.now();
@@ -745,17 +764,20 @@ if (typeof module !== 'undefined') module.exports = createFT812;
         status('Connected: ' + (product === 0 ? 'Tracker Mini' : 'Tracker+') + ', LarkOS ' + version + '.', 'live');
         break;
       case T_FRAME:
-        if (!live || b.length < 8) return;
+        if (!live || b.length < 12) return;
         n = b[4] | (b[5] << 8);
-        var runs = b[6] | (b[7] << 8), at = 8;
-        if (n > 2048) return;
+        var runs = b[6] | (b[7] << 8), at = 12, want = (b[8] | (b[9] << 8) | (b[10] << 16) | (b[11] << 24)) >>> 0;
+        if (n > 2048) { refresh(); return; }
         for (i = 0; i < runs; i++) {
-          if (at + 4 > b.length) return;
+          if (at + 4 > b.length) { refresh(); return; }
           var start = b[at] | (b[at + 1] << 8), cnt = b[at + 2] | (b[at + 3] << 8);
           at += 4;
-          if (start + cnt > 2048 || at + cnt * 4 > b.length) return;
+          if (start + cnt > 2048 || at + cnt * 4 > b.length) { refresh(); return; }
           for (var k = 0; k < cnt; k++, at += 4) words[start + k] = (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0;
         }
+        var sum = 0;
+        for (i = 0; i < n; i++) sum = (sum + words[i]) >>> 0;
+        if (sum !== want) { refresh(); return; }       // something was lost on the way: keep the last good picture, ask for a whole one
         count = n; gotFrame = true; lastFrameAt = performance.now(); schedule();
         break;
       case T_MEMORY:
@@ -787,9 +809,14 @@ if (typeof module !== 'undefined') module.exports = createFT812;
           var passes = (b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)) >>> 0, longest = (b[4] | (b[5] << 8)) / 10, frames = b[6] | (b[7] << 8),
               bytes = (b[8] | (b[9] << 8) | (b[10] << 16) | (b[11] << 24)) >>> 0, heard = b[12] | (b[13] << 8);
           $('stats').textContent = 'Tracker: ' + passes + ' loops/s, slowest ' + longest.toFixed(1) + ' ms, sent ' + frames + ' frames and ' + (bytes / 1024).toFixed(1) +
-            ' KB, heard ' + heard + ' packets. Page: got ' + (rxBytes / 1024).toFixed(1) + ' KB, passed over ' + skipped + ' bytes, drew ' + drawn + ' pictures at ' + drawMs.toFixed(1) +
+            ' KB, heard ' + heard + ' packets. Page: got ' + (rxBytes / 1024).toFixed(1) + ' KB, passed over ' + skipped + ' bytes, asked again ' + refreshes + ' times, drew ' + drawn + ' pictures at ' + drawMs.toFixed(1) +
             ' ms, sent ' + keysSent + ' keys, ' + keysEchoed + ' echoed, answer in ' + (roundTrip < 0 ? '?' : roundTrip.toFixed(0)) + ' ms.';
           drawn = 0; rxBytes = 0; keysSent = 0; keysEchoed = 0;
+          if (b.length >= 22) {     // which buttons the Tracker has down: a key-up that was missed does not stay lit
+            for (var id in byButton) { var isDown = ((b[14 + (id >> 3)] >> (id & 7)) & 1) === 1, el = byButton[id];
+              if (!isDown && el.classList.contains('lit') && performance.now() - (el._lit || 0) > 300) el.classList.remove('lit');
+              else if (isDown && !el.classList.contains('lit')) light(el, true); }
+          }
         }
         break;
       case T_HERE:
@@ -807,19 +834,20 @@ if (typeof module !== 'undefined') module.exports = createFT812;
       var bigger = new Uint8Array(Math.max(buf.length * 2, fill + chunk.length)); bigger.set(buf.subarray(0, fill)); buf = bigger;
     }
     buf.set(chunk, fill); fill += chunk.length;
-    var at = 0;
+    var at = 0, lost = false;
     rxBytes += chunk.length;
     for (;;) {
       // a packet starts F5 4C type len len check; anything else is passed over, a byte at a time
       while (at < fill && buf[at] !== SYNC) { at++; skipped++; }
       if (fill - at < 6) break;
       var type = buf[at + 2], len = buf[at + 3] | (buf[at + 4] << 8);
-      if (buf[at + 1] !== SYNC2 || buf[at + 5] !== ((type ^ buf[at + 3] ^ buf[at + 4] ^ CHECK) & 255) || len > 9000) { at++; skipped++; continue; }
+      if (buf[at + 1] !== SYNC2 || buf[at + 5] !== ((type ^ buf[at + 3] ^ buf[at + 4] ^ CHECK) & 255) || len > 9000) { at++; skipped++; lost = true; continue; }
       if (fill - at < 6 + len) break;
       try { packet(type, buf.subarray(at + 6, at + 6 + len)); } catch (e) { console.error(e); }
       at += 6 + len;
     }
     if (at > 0) { buf.copyWithin(0, at, fill); fill -= at; }
+    if (lost && live) refresh();
   }
 
   async function readLoop() {
@@ -974,6 +1002,44 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     ownUrl = URL.createObjectURL(f);          // stays on this computer
     $('stage').dataset.backdrop = 'own'; $('stage').style.backgroundImage = 'url("' + ownUrl + '")';
   });
+  // the Tracker's sound: its USB audio is one of the computer's sound inputs; played straight through
+  var stream = null, player = null;
+  function soundNote(t) { var n = $('soundnote'); n.textContent = t; n.hidden = !t; }
+  function stopSound() {
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    if (player) { player.pause(); player.srcObject = null; }
+    stream = null; $('sound').textContent = 'Hear the Tracker';
+  }
+  async function startSound() {
+    try {
+      var first = await navigator.mediaDevices.getUserMedia({ audio: true });      // the browser names the inputs only after this
+      first.getTracks().forEach(function (t) { t.stop(); });
+      var inputs = (await navigator.mediaDevices.enumerateDevices()).filter(function (x) { return x.kind === 'audioinput'; });
+      var mine = inputs.filter(function (x) { return /tracker|polyend|lark/i.test(x.label); })[0];
+      if (!mine) {
+        soundNote('The Tracker is not among this computer\'s sound inputs (' + (inputs.map(function (x) { return x.label; }).filter(Boolean).join(', ') || 'none found') +
+          '). On the Tracker set Config › USB › Audio to Output, wait for it to reconnect, and try again.');
+        return;
+      }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: mine.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      player = player || new Audio();
+      player.srcObject = stream;
+      await player.play();
+      stream.getTracks()[0].addEventListener('ended', function () { stopSound(); soundNote('The Tracker\'s sound went away.'); });
+      $('sound').textContent = 'Stop the sound';
+      soundNote('Playing ' + mine.label + '.');
+    } catch (e) {
+      stopSound();
+      soundNote('Could not open the sound: ' + (e && e.name === 'NotAllowedError' ? 'the browser was not allowed to use sound inputs.' : (e && e.message) || e));
+    }
+  }
+  $('sound').addEventListener('click', function () {
+    if (stream) { stopSound(); soundNote(''); return; }
+    var asked = false; try { asked = localStorage.getItem('larkRemoteSoundOk') === '1'; } catch (e) {}
+    if (asked || !$('soundask').showModal) startSound(); else $('soundask').showModal();
+  });
+  $('soundgo').addEventListener('click', function () { $('soundask').close(); try { localStorage.setItem('larkRemoteSoundOk', '1'); } catch (e) {} startSound(); });
+  $('soundno').addEventListener('click', function () { $('soundask').close(); });
   $('full').addEventListener('click', function () {
     if (document.fullscreenElement) document.exitFullscreen(); else if ($('stage').requestFullscreen) $('stage').requestFullscreen().catch(function () {});
   });
