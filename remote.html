@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LarkOS Remote screen</title>
+<meta name="description" content="The Tracker's screen and buttons on your computer, over the USB cable. For the LarkOS beta, in Chrome or Edge.">
+<!--
+  LarkOS Remote screen: one file, beside index.html (it uses the site's fonts/).
+
+  The Tracker (LarkOS beta 2.4.20t and later, Config > USB > Remote screen) sends
+  the display lists it gives its screen chip, an FT812, over its USB serial port.
+  This page opens that port with Web Serial and draws the lists as the chip does
+  (createFT812, below), reading the fonts and pictures from the chip through the
+  Tracker as they are needed. Button presses go back as presses of the keys
+  themselves. Nothing leaves this computer: there is no server behind this page.
+
+  The protocol is in the firmware's core/include/RemoteScreen.h. Keep the two alike.
+-->
+<style>
+@font-face { font-family: 'Lexend'; font-style: normal; font-weight: 300; font-display: swap; src: url(fonts/lexend-latin-300-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Lexend'; font-style: normal; font-weight: 600; font-display: swap; src: url(fonts/lexend-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Pixelify Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url(fonts/pixelify-sans-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Pixelify Sans'; font-style: normal; font-weight: 600; font-display: swap; src: url(fonts/pixelify-sans-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Pixelify Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/pixelify-sans-latin-700-normal.woff2) format('woff2'); }
+:root {
+  color-scheme: dark;
+  --bg: #12142B; --panel: #181B3A; --ink: #E9E3D7; --face: #F6EDDA; --muted: #A3A8D6;
+  --indigo: #4637A6; --pink: #FF7AA2; --cyan: #6FE3E1; --dot: #2B3064; --gold: #FFD479;
+  --px: "Pixelify Sans",ui-monospace,monospace;
+  --tx: "Lexend",system-ui,sans-serif;
+}
+* { box-sizing: border-box; min-width: 0; font-variant-ligatures: none; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 300 17px/1.65 var(--tx); overflow-x: clip; }
+b, strong { font-weight: 600; }
+a { color: var(--cyan); text-underline-offset: 3px; text-decoration-thickness: 2px; }
+a:hover { color: var(--face); }
+:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+code, kbd { font: 0.88em ui-monospace,SFMono-Regular,Menlo,monospace; color: var(--face); }
+kbd { border: 2px solid var(--dot); padding: 1px 6px; white-space: nowrap; }
+h1, h2, h3, .mark { font-family: var(--px); color: var(--face); font-weight: 600; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(34px,5vw,52px); line-height: 1.05; text-shadow: 3px 3px 0 var(--indigo); margin-bottom: 14px; }
+h2 { font-size: clamp(26px,3.6vw,36px); line-height: 1.1; text-shadow: 3px 3px 0 var(--indigo); margin-bottom: 16px; }
+h3 { font-size: 21px; line-height: 1.2; margin-bottom: 6px; }
+p { margin: 0 0 14px; max-width: 68ch; }
+.small { font-size: 14px; color: var(--muted); }
+.wrap { max-width: 1120px; margin: 0 auto; }
+.band { padding: clamp(28px,4.5vw,56px) max(5vw,16px); background: linear-gradient(90deg,var(--dot) 3px,transparent 0) 0 0/7px 3px repeat-x; }
+.intro { font-size: 19px; color: var(--face); max-width: 60ch; }
+.top { display: flex; align-items: center; gap: 20px; padding: 10px max(5vw,16px); background: var(--bg); border-bottom: 3px solid var(--dot); }
+.mark { font-size: 24px; text-decoration: none; text-shadow: 2px 2px 0 var(--indigo); flex: none; }
+.top nav { margin-left: auto; }
+.top nav a { color: var(--ink); text-decoration: none; padding: 10px; min-height: 44px; display: inline-flex; align-items: center; font: 500 17px var(--px); }
+.top nav a:hover { color: var(--pink); }
+
+/* things you press on the page: pads that go down into their shadow */
+.btn { font: 600 18px var(--px); border: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: 10px 22px; color: var(--bg); background: var(--pink); box-shadow: 4px 4px 0 var(--indigo); transition: transform .06s,box-shadow .06s; }
+.btn:hover { background: #FF93B4; }
+.btn:active { transform: translate(4px,4px); box-shadow: 0 0 0 var(--indigo); }
+.btn.alt { background: var(--cyan); }
+.btn.alt:hover { background: #94ECEA; }
+.btn.quiet { background: var(--face); font-size: 15px; min-height: 40px; padding: 6px 14px; }
+.btn:disabled { background: var(--dot); color: var(--muted); box-shadow: none; cursor: not-allowed; transform: none; }
+.bar { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; margin: 18px 0 8px; }
+#status { margin: 0; color: var(--face); min-height: 1.65em; }
+#status.bad { color: var(--pink); }
+#status.live::before { content: ""; display: inline-block; width: 10px; height: 10px; background: var(--cyan); margin-right: 10px; }
+.opts { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 4px 0 18px; font-size: 15px; color: var(--muted); }
+.opts label { display: inline-flex; gap: 8px; align-items: center; }
+select { font: 300 15px var(--tx); color: var(--face); background: var(--panel); border: 2px solid var(--dot); padding: 6px 8px; min-height: 36px; }
+
+/* the stage: a backdrop, and the remote on it */
+#stage { position: relative; padding: clamp(14px,4vw,56px); border: 3px solid var(--dot); box-shadow: 8px 8px 0 var(--indigo); background: var(--panel) center/cover no-repeat; overflow: hidden; }
+#stage[data-backdrop=night] { background: radial-gradient(circle at 20% 15%, #B9BCF0 0 1px, transparent 1.5px) 0 0/97px 89px, radial-gradient(circle at 70% 60%, #B9BCF0 0 1px, transparent 1.5px) 0 0/131px 113px, radial-gradient(circle at 45% 85%, #6FE3E1 0 1px, transparent 1.5px) 0 0/173px 151px, linear-gradient(#0C0E20, #181B3A); }
+#stage[data-backdrop=dusk] { background: linear-gradient(#1A1640 0%, #4637A6 45%, #C55F9B 78%, #FF7AA2 100%); }
+#stage[data-backdrop=desk] { background: repeating-linear-gradient(92deg, rgba(0,0,0,.10) 0 2px, transparent 2px 46px, rgba(255,255,255,.04) 46px 47px, transparent 47px 110px), linear-gradient(#7A5236, #5C3A25); }
+#stage[data-backdrop=spot] { background: radial-gradient(ellipse 70% 60% at 50% 42%, #3A3F86 0%, #181B3A 55%, #08091A 100%); }
+#stage[data-backdrop=plain] { background: var(--bg); }
+#stage:fullscreen { display: flex; align-items: center; justify-content: center; border: 0; padding: 3vmin; }
+#stage:fullscreen #unit { width: min(100%, calc((100vh - 6vmin) * 1.18)); }
+
+/* the remote: LarkOS's own, in two finishes. Not a picture of the instrument. */
+#unit { --body: #20244C; --body2: #171A38; --edge: #0B0C1C; --key: #F6EDDA; --keyink: #12142B; --keyshade: #4637A6; --legend: #A3A8D6;
+  margin: 0 auto; max-width: 980px; padding: clamp(10px,2.2vw,26px); background: linear-gradient(160deg, var(--body), var(--body2)); border: 3px solid var(--edge);
+  box-shadow: 0 18px 0 -6px rgba(0,0,0,.35), 0 30px 50px rgba(0,0,0,.45); border-radius: 14px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+#unit[data-finish=silver] { --body: #E4E6EC; --body2: #B9BDC9; --edge: #8D92A3; --key: #2A2D45; --keyink: #F6EDDA; --keyshade: #8D92A3; --legend: #4A4E68; }
+#unit[data-finish=none] { background: none; border: 0; box-shadow: none; padding: 0; }
+#unit[data-finish=none] .keys { margin-top: 18px; }
+#glass { background: #000; border: 3px solid var(--edge); border-radius: 6px; padding: clamp(3px,0.8vw,8px); }
+#screen { display: block; width: 100%; height: auto; aspect-ratio: 5/3; background: #05060F; cursor: default; }
+#unit .brand { display: flex; justify-content: space-between; align-items: baseline; font: 600 15px var(--px); color: var(--legend); margin: 0 4px 8px; }
+.k { font: 600 clamp(11px,1.5vw,15px)/1.1 var(--px); color: var(--keyink); background: var(--key); border: 0; border-radius: 4px; cursor: pointer; padding: 0 4px;
+  min-height: clamp(30px,4.6vw,46px); box-shadow: 0 3px 0 var(--keyshade); display: flex; flex-direction: column; align-items: center; justify-content: center; transition: background .05s; position: relative; }
+.k small { font: 300 10px var(--tx); opacity: .6; }
+.k.down { transform: translateY(3px); box-shadow: 0 0 0 var(--keyshade); }
+.k.lit { background: var(--pink); color: #12142B; box-shadow: 0 3px 0 #B8456B, 0 0 18px rgba(255,122,162,.75); }
+.k.lit.down { box-shadow: 0 0 0 #B8456B, 0 0 18px rgba(255,122,162,.75); }
+.soft { display: grid; grid-template-columns: repeat(8,1fr); gap: clamp(3px,0.8vw,8px); margin-top: clamp(6px,1.2vw,12px); }
+.soft .k { min-height: clamp(18px,2.6vw,26px); border-radius: 3px; }
+.keys { display: grid; grid-template-columns: auto 1fr auto; gap: clamp(8px,2.4vw,28px); margin-top: clamp(10px,2vw,22px); align-items: center; }
+.dpad { display: grid; grid-template-columns: repeat(3, clamp(30px,5vw,50px)); grid-template-rows: repeat(3, clamp(30px,5vw,50px)); gap: 4px; }
+.dpad .k { min-height: 0; }
+.dpad .up { grid-area: 1/2; } .dpad .lf { grid-area: 2/1; } .dpad .md { grid-area: 2/2; border-radius: 50%; } .dpad .rt { grid-area: 2/3; } .dpad .dn { grid-area: 3/2; }
+.grid { display: grid; gap: clamp(3px,0.8vw,8px); }
+.g4 { grid-template-columns: repeat(4,1fr); } .g5 { grid-template-columns: repeat(5,1fr); } .g3 { grid-template-columns: repeat(3,1fr); } .g12 { grid-template-columns: repeat(12,1fr); }
+.col { display: grid; gap: clamp(3px,0.8vw,8px); }
+#pads { margin-top: clamp(10px,2vw,22px); }
+#pads .k { min-height: clamp(20px,3.2vw,34px); }
+@media (max-width: 620px) { .keys { grid-template-columns: 1fr; justify-items: center; } .keys > * { width: 100%; } .dpad { width: auto; justify-self: center; } }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)); gap: 24px 44px; margin-top: 22px; }
+.seq { list-style: none; counter-reset: s; padding: 0; margin: 0; max-width: 70ch; }
+.seq li { counter-increment: s; display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 14px; padding: 12px 0; border-top: 3px solid var(--dot); }
+.seq li::before { content: counter(s); font: 700 26px/1 var(--px); color: var(--pink); text-shadow: 2px 2px 0 var(--indigo); }
+.seq p { margin: 0; }
+table.map { border-collapse: collapse; font-size: 15px; }
+table.map td { padding: 5px 18px 5px 0; border-top: 2px solid var(--dot); vertical-align: top; }
+footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var(--dot) 3px,transparent 0) 0 0/7px 3px repeat-x; font-size: 15px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="index.html">LarkOS</a>
+  <nav aria-label="Site"><a href="index.html">The firmware</a><a href="#how">How to</a></nav>
+</header>
+
+<main>
+<section class="band">
+  <div class="wrap">
+    <h1>Remote screen</h1>
+    <p class="intro">Your Tracker's screen and buttons, here, over the USB cable. For the LarkOS beta.</p>
+
+    <div class="bar">
+      <button class="btn" id="connect" type="button">Connect to the Tracker</button>
+      <button class="btn alt" id="disconnect" type="button" hidden>Disconnect</button>
+      <p id="status" role="status" aria-live="polite">Not connected.</p>
+    </div>
+    <p class="small" id="unsupported" hidden>This needs Web Serial, which Chrome and Edge have on a computer. Safari, Firefox and phones don't.</p>
+    <div class="opts">
+      <label>Remote <select id="finish"><option value="night">Night</option><option value="silver">Silver</option><option value="none">Screen and keys only</option></select></label>
+      <label>Backdrop <select id="backdrop"><option value="night">Night sky</option><option value="dusk">Dusk</option><option value="spot">Spotlight</option><option value="desk">Desk</option><option value="plain">Plain</option><option value="own">Your picture…</option></select></label>
+      <input type="file" id="ownfile" accept="image/*" hidden>
+      <button class="btn quiet" id="full" type="button">Full screen</button>
+      <button class="btn quiet" id="shot" type="button">Save a screenshot</button>
+      <button class="btn quiet" id="allports" type="button" hidden>Show every serial device</button>
+    </div>
+
+    <div id="stage" data-backdrop="night">
+      <div id="unit" data-finish="night">
+        <div class="brand"><span>LarkOS remote</span><span id="model"></span></div>
+        <div id="glass"><canvas id="screen" width="800" height="480" aria-label="The Tracker's screen"></canvas></div>
+        <div class="soft" id="soft"></div>
+        <div class="keys" id="keys"></div>
+        <div class="grid g12" id="pads" hidden></div>
+      </div>
+    </div>
+    <p class="small" style="margin-top:16px">A key lights pink when the Tracker itself says it went down, whether you pressed it here or on the instrument. The remote is LarkOS's own drawing, not a picture of the hardware.</p>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <h2>How to</h2>
+    <ol class="seq">
+      <li><p><b>Put LarkOS beta 2.4.20t or later on the Tracker.</b> The stable firmware has no Remote screen.</p></li>
+      <li><p><b>Turn it on:</b> Config › USB › Remote screen › On. The Tracker's USB starts again, so USB audio and MIDI drop out for a moment.</p></li>
+      <li><p><b>Connect the Tracker to this computer by USB</b>, then press Connect above and choose the Tracker in the browser's list. After the first time the page finds it by itself.</p></li>
+      <li><p><b>To hear it too,</b> set Config › USB › Audio to Output and pick the Tracker as the computer's sound input.</p></li>
+    </ol>
+    <div class="cols">
+      <div>
+        <h3>From the keyboard</h3>
+        <table class="map" id="keymap"></table>
+        <p class="small" style="margin-top:10px">Hold a key and the Tracker's key is held: Shift with the arrows, a held middle button, all work as on the instrument. Click the names along the bottom of the screen to press the buttons under them.</p>
+      </div>
+      <div>
+        <h3>If nothing shows</h3>
+        <p>Check the setting is On, and that the cable carries data (a charging cable doesn't). Only one program can have the port: close anything else that has it open. On Linux you may need to be in the <code>dialout</code> group.</p>
+        <h3 style="margin-top:20px">What it is</h3>
+        <p>The Tracker sends the drawing instructions it gives its own screen, a few kilobytes a frame, and this page draws them. Nothing is sent anywhere but along the cable. Turn the setting off when you don't use it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>LarkOS is an independent project, not affiliated with or endorsed by Polyend. Polyend, Tracker and Tracker Mini are Polyend's names, used here only to say what LarkOS runs on. It comes as is, without warranty of any kind.</p>
+    <p><a href="https://github.com/lark-tracker/lark-os">LarkOS on GitHub</a></p>
+  </div>
+</footer>
+
+<script>
+// Draws an FT812's display list the way the chip does: the Tracker's screen,
+// from the words the Tracker sends its screen chip. No DOM in here.
+function createFT812(W, H) {
+  'use strict';
+  var fb = new Uint8Array(W * H * 4);          // r g b a; a is the chip's alpha, not the page's
+  var fb32 = new Uint32Array(fb.buffer);
+  var PAGE = 4096;
+  var pages = new Map();                        // page number -> Uint8Array(4096), whole pages only
+  var partial = new Map();                      // page number -> {data, fill}: a page still arriving
+  var missing = new Set();                      // pages the last drawing wanted and did not have
+  var lastIdx = -1, lastPage = null;
+  var handles = [];                             // bitmap handles: kept from frame to frame, as the chip keeps them
+  for (var i = 0; i < 32; i++) handles.push({ source: 0, format: 0, stride: 0, lh: 0, w: 0, h: 0, wrapx: 0, wrapy: 0, set: false });
+
+  function mem(addr) {
+    addr &= 0x3FFFFF;
+    var idx = addr >>> 12;
+    if (idx !== lastIdx) {
+      lastIdx = idx;
+      lastPage = pages.get(idx) || null;
+      if (!lastPage) missing.add(idx);
+    }
+    return lastPage ? lastPage[addr & 4095] : 0;
+  }
+  function mem32(addr) { return (mem(addr) | (mem(addr + 1) << 8) | (mem(addr + 2) << 16) | (mem(addr + 3) << 24)) >>> 0; }
+
+  // Bytes read from the chip. They come in order, a page's worth in a few pieces.
+  function store(addr, bytes) {
+    var at = 0, done = false;
+    while (at < bytes.length) {
+      var idx = addr >>> 12, off = addr & 4095;
+      var n = Math.min(PAGE - off, bytes.length - at);
+      var rec = partial.get(idx);
+      if (off === 0) { rec = { data: new Uint8Array(PAGE), fill: 0 }; partial.set(idx, rec); }
+      if (rec && rec.fill === off) {
+        rec.data.set(bytes.subarray(at, at + n), off);
+        rec.fill += n;
+        if (rec.fill === PAGE) { pages.set(idx, rec.data); partial.delete(idx); done = true; }
+      }
+      at += n; addr += n;
+    }
+    if (done) lastIdx = -1;
+    return done;
+  }
+  function forget(addr, len) {
+    var a = addr >>> 12, b = (addr + len + PAGE - 1) >>> 12;
+    if (b - a > 1024) b = a + 1024;
+    for (var p = a; p < b; p++) { pages.delete(p); partial.delete(p); }
+    lastIdx = -1;
+  }
+  function forgetAll() {
+    pages.clear(); partial.clear(); lastIdx = -1;
+    for (var i = 0; i < 32; i++) handles[i].set = false;
+  }
+
+  // graphics state
+  var cr, cg, cb, ca, lw, ps, bsrc, bdst, sx0, sy0, sx1, sy1, hnd, cell, frac, tA, tB, tC, tD, tE, tF, mask, kr, kg, kb, ka;
+  var ssx, ssy, ssw, ssh;
+  var stack = [];
+  function reset() {
+    cr = cg = cb = 255; ca = 255; lw = 16; ps = 16; bsrc = 2; bdst = 4;
+    ssx = 0; ssy = 0; ssw = 2048; ssh = 2048; clip();
+    hnd = 0; cell = 0; frac = 4; tA = 256; tB = 0; tC = 0; tD = 0; tE = 256; tF = 0; mask = 15;
+    kr = kg = kb = 0; ka = 0; stack.length = 0;
+  }
+  function clip() {
+    sx0 = Math.max(0, ssx); sy0 = Math.max(0, ssy);
+    sx1 = Math.min(W, ssx + ssw); sy1 = Math.min(H, ssy + ssh);
+  }
+  function save() {
+    if (stack.length < 16) stack.push([cr, cg, cb, ca, lw, ps, bsrc, bdst, ssx, ssy, ssw, ssh, hnd, cell, frac, tA, tB, tC, tD, tE, tF, mask, kr, kg, kb, ka]);
+  }
+  function restore() {
+    var s = stack.pop();
+    if (!s) return;
+    cr = s[0]; cg = s[1]; cb = s[2]; ca = s[3]; lw = s[4]; ps = s[5]; bsrc = s[6]; bdst = s[7];
+    ssx = s[8]; ssy = s[9]; ssw = s[10]; ssh = s[11]; hnd = s[12]; cell = s[13]; frac = s[14];
+    tA = s[15]; tB = s[16]; tC = s[17]; tD = s[18]; tE = s[19]; tF = s[20]; mask = s[21];
+    kr = s[22]; kg = s[23]; kb = s[24]; ka = s[25];
+    clip();
+  }
+
+  function fac(f, sa, da) {
+    switch (f) {
+      case 0: return 0;
+      case 1: return 255;
+      case 2: return sa;
+      case 3: return da;
+      case 4: return 255 - sa;
+      case 5: return 255 - da;
+    }
+    return 0;
+  }
+  // One pixel: colour r g b with alpha a (0-255, the shape's cover already in it), blended as BLEND_FUNC says.
+  function px(i, r, g, b, a) {
+    if (bsrc === 2 && bdst === 4 && mask === 15) {
+      if (a <= 0) return;
+      if (a >= 255) { fb[i] = r; fb[i + 1] = g; fb[i + 2] = b; fb[i + 3] = 255; return; }
+      var n = 255 - a;
+      fb[i] = (r * a + fb[i] * n + 127) / 255 | 0;
+      fb[i + 1] = (g * a + fb[i + 1] * n + 127) / 255 | 0;
+      fb[i + 2] = (b * a + fb[i + 2] * n + 127) / 255 | 0;
+      fb[i + 3] = (a * a + fb[i + 3] * n + 127) / 255 | 0;
+      return;
+    }
+    var da = fb[i + 3], sf = fac(bsrc, a, da), df = fac(bdst, a, da), v;
+    if (mask & 8) { v = (r * sf + fb[i] * df + 127) / 255 | 0; fb[i] = v > 255 ? 255 : v; }
+    if (mask & 4) { v = (g * sf + fb[i + 1] * df + 127) / 255 | 0; fb[i + 1] = v > 255 ? 255 : v; }
+    if (mask & 2) { v = (b * sf + fb[i + 2] * df + 127) / 255 | 0; fb[i + 2] = v > 255 ? 255 : v; }
+    if (mask & 1) { v = (a * sf + da * df + 127) / 255 | 0; fb[i + 3] = v > 255 ? 255 : v; }
+  }
+
+  function clear() {
+    var y;
+    if (mask === 15) {
+      var c = (kr | (kg << 8) | (kb << 16) | (ka << 24)) >>> 0;
+      for (y = sy0; y < sy1; y++) fb32.fill(c, y * W + sx0, y * W + sx1);
+      return;
+    }
+    for (y = sy0; y < sy1; y++) {
+      var i = (y * W + sx0) * 4;
+      for (var x = sx0; x < sx1; x++, i += 4) {
+        if (mask & 8) fb[i] = kr;
+        if (mask & 4) fb[i + 1] = kg;
+        if (mask & 2) fb[i + 2] = kb;
+        if (mask & 1) fb[i + 3] = ka;
+      }
+    }
+  }
+
+  // A box with corners rounded by the line width: everything within r of the rectangle.
+  function rect(x0, y0, x1, y1) {
+    var t;
+    if (x1 < x0) { t = x0; x0 = x1; x1 = t; }
+    if (y1 < y0) { t = y0; y0 = y1; y1 = t; }
+    var r = lw / 16;
+    var bx0 = Math.max(sx0, Math.floor(x0 - r - 0.5)), bx1 = Math.min(sx1 - 1, Math.ceil(x1 + r + 0.5));
+    var by0 = Math.max(sy0, Math.floor(y0 - r - 0.5)), by1 = Math.min(sy1 - 1, Math.ceil(y1 + r + 0.5));
+    // The inside of an opaque box is one fill a row; only its rim is worked out pixel by pixel.
+    var solid = ca === 255 && bsrc === 2 && bdst === 4 && mask === 15 && r >= 0.5;
+    var fx0 = Math.max(bx0, Math.ceil(x0)), fx1 = Math.min(bx1, Math.floor(x1));
+    var c32 = (cr | (cg << 8) | (cb << 16) | 0xFF000000) >>> 0;
+    for (var y = by0; y <= by1; y++) {
+      var dy = y < y0 ? y0 - y : (y > y1 ? y - y1 : 0);
+      var iny = Math.min(y - y0, y1 - y);
+      var i = (y * W + bx0) * 4;
+      var fill = solid && dy === 0 && fx1 >= fx0;
+      if (fill) fb32.fill(c32, y * W + fx0, y * W + fx1 + 1);
+      for (var x = bx0; x <= bx1; x++, i += 4) {
+        if (fill && x === fx0) { x = fx1; i += (fx1 - fx0) * 4; continue; }
+        var dx = x < x0 ? x0 - x : (x > x1 ? x - x1 : 0), cov;
+        if (dx === 0 && dy === 0) cov = r + 0.5 + Math.min(iny, x - x0, x1 - x);
+        else cov = r + 0.5 - (dx === 0 ? dy : (dy === 0 ? dx : Math.sqrt(dx * dx + dy * dy)));
+        if (cov <= 0) continue;
+        px(i, cr, cg, cb, cov >= 1 ? ca : ca * cov);
+      }
+    }
+  }
+  // A line with round ends: everything within r of the stretch from a to b. A point when a is b.
+  function capsule(x0, y0, x1, y1, r) {
+    var bx0 = Math.max(sx0, Math.floor(Math.min(x0, x1) - r - 1)), bx1 = Math.min(sx1 - 1, Math.ceil(Math.max(x0, x1) + r + 1));
+    var by0 = Math.max(sy0, Math.floor(Math.min(y0, y1) - r - 1)), by1 = Math.min(sy1 - 1, Math.ceil(Math.max(y0, y1) + r + 1));
+    var dx = x1 - x0, dy = y1 - y0, len2 = dx * dx + dy * dy;
+    for (var y = by0; y <= by1; y++) {
+      var i = (y * W + bx0) * 4;
+      for (var x = bx0; x <= bx1; x++, i += 4) {
+        var t = len2 > 0 ? ((x - x0) * dx + (y - y0) * dy) / len2 : 0;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        var ex = x - (x0 + t * dx), ey = y - (y0 + t * dy);
+        var cov = r + 0.5 - Math.sqrt(ex * ex + ey * ey);
+        if (cov <= 0) continue;
+        px(i, cr, cg, cb, cov >= 1 ? ca : ca * cov);
+      }
+    }
+  }
+  // From an edge to the side of the screen: 5 right, 6 left, 7 above, 8 below.
+  function edge(kind, x0, y0, x1, y1, shared) {
+    var a, b, e, cov, i, p, q;
+    if (kind >= 7) {
+      if (x0 === x1) return;
+      var xa = Math.min(x0, x1), xb = Math.max(x0, x1);
+      a = Math.max(sx0, Math.ceil(xa)); b = Math.min(sx1 - 1, Math.floor(xb));
+      for (p = a; p <= b; p++) {
+        if (shared && p === x0) continue;   // the last stretch drew this column
+        e = y0 + (y1 - y0) * (p - x0) / (x1 - x0);
+        for (q = sy0; q < sy1; q++) {
+          cov = kind === 8 ? q + 0.5 - e : e - (q - 0.5);
+          if (cov <= 0) { if (kind === 7) break; continue; }
+          px((q * W + p) * 4, cr, cg, cb, cov >= 1 ? ca : ca * cov);
+        }
+      }
+    } else {
+      if (y0 === y1) return;
+      var ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+      a = Math.max(sy0, Math.ceil(ya)); b = Math.min(sy1 - 1, Math.floor(yb));
+      for (q = a; q <= b; q++) {
+        if (shared && q === y0) continue;
+        e = x0 + (x1 - x0) * (q - y0) / (y1 - y0);
+        i = (q * W + sx0) * 4;
+        for (p = sx0; p < sx1; p++, i += 4) {
+          cov = kind === 5 ? p + 0.5 - e : e - (p - 0.5);
+          if (cov <= 0) { if (kind === 6) break; continue; }
+          px(i, cr, cg, cb, cov >= 1 ? ca : ca * cov);
+        }
+      }
+    }
+  }
+
+  var BPP = { 0: 16, 1: 1, 2: 4, 3: 8, 4: 8, 5: 8, 6: 16, 7: 16, 17: 2 };
+  // The chip's own fonts, 16 to 31: their handles are set from its ROM the first time they are used.
+  function romFont(h) {
+    var before = missing.size;
+    var table = mem32(0x2FFFFC), block = table + (h - 16) * 148;
+    var format = mem32(block + 128), stride = mem32(block + 132), w = mem32(block + 136), hh = mem32(block + 140), ptr = mem32(block + 144);
+    if (missing.size !== before || stride === 0 || stride > 1023 || hh === 0 || hh > 2047) return false;
+    var b = handles[h];
+    b.source = ptr; b.format = format & 31; b.stride = stride; b.lh = hh; b.w = w & 2047; b.h = hh; b.wrapx = 0; b.wrapy = 0; b.set = true;
+    return true;
+  }
+  function bitmap(vx, vy, h, c) {
+    var b = handles[h];
+    if (!b.set || b.stride === 0 || b.lh === 0) {
+      if (h < 16 || !romFont(h)) return;
+    }
+    var bpp = BPP[b.format] || 8, bw = (b.stride * 8 / bpp) | 0, bh = b.lh;
+    var X = Math.round(vx), Y = Math.round(vy), w = b.w || 2048, hh = b.h || 2048;
+    var x0 = Math.max(sx0, X), x1 = Math.min(sx1, X + w), y0 = Math.max(sy0, Y), y1 = Math.min(sy1, Y + hh);
+    if (x0 >= x1 || y0 >= y1) return;
+    var base = b.source + c * b.stride * bh;
+    var plain = tA === 256 && tB === 0 && tC === 0 && tD === 0 && tE === 256 && tF === 0;
+    var skip = bsrc === 2 && bdst === 4;   // nothing to do where the picture is clear
+    var lum = b.format === 1 || b.format === 2 || b.format === 3 || b.format === 17;
+    for (var y = y0; y < y1; y++) {
+      var i = (y * W + x0) * 4;
+      for (var x = x0; x < x1; x++, i += 4) {
+        var u, v;
+        if (plain) { u = x - X; v = y - Y; }
+        else {
+          u = Math.floor((tA * (x - X + 0.5) + tB * (y - Y + 0.5) + tC) / 256);
+          v = Math.floor((tD * (x - X + 0.5) + tE * (y - Y + 0.5) + tF) / 256);
+        }
+        var inside = true;
+        if (u < 0 || u >= bw) { if (b.wrapx) u = ((u % bw) + bw) % bw; else inside = false; }
+        if (v < 0 || v >= bh) { if (b.wrapy) v = ((v % bh) + bh) % bh; else inside = false; }
+        var r = cr, g = cg, bl = cb, a = 0, p, q;
+        if (inside) {
+          p = base + v * b.stride;
+          switch (b.format) {
+            case 2: q = mem(p + (u >> 1)); a = ((u & 1) ? (q & 15) : (q >> 4)) * 17; break;                  // L4
+            case 3: a = mem(p + u); break;                                                                    // L8
+            case 1: a = (mem(p + (u >> 3)) >> (7 - (u & 7))) & 1 ? 255 : 0; break;                            // L1
+            case 17: a = ((mem(p + (u >> 2)) >> (6 - 2 * (u & 3))) & 3) * 85; break;                          // L2
+            case 7: q = mem(p + u * 2) | (mem(p + u * 2 + 1) << 8);                                           // RGB565
+              r = ((q >> 11) & 31) * 255 / 31 | 0; g = ((q >> 5) & 63) * 255 / 63 | 0; bl = (q & 31) * 255 / 31 | 0; a = 255; break;
+            case 0: q = mem(p + u * 2) | (mem(p + u * 2 + 1) << 8);                                           // ARGB1555
+              r = ((q >> 10) & 31) * 255 / 31 | 0; g = ((q >> 5) & 31) * 255 / 31 | 0; bl = (q & 31) * 255 / 31 | 0; a = (q & 0x8000) ? 255 : 0; break;
+            case 6: q = mem(p + u * 2) | (mem(p + u * 2 + 1) << 8);                                           // ARGB4
+              r = ((q >> 8) & 15) * 17; g = ((q >> 4) & 15) * 17; bl = (q & 15) * 17; a = ((q >> 12) & 15) * 17; break;
+            case 4: q = mem(p + u); r = ((q >> 5) & 7) * 255 / 7 | 0; g = ((q >> 2) & 7) * 255 / 7 | 0; bl = (q & 3) * 85; a = 255; break; // RGB332
+            case 5: q = mem(p + u); r = ((q >> 4) & 3) * 85; g = ((q >> 2) & 3) * 85; bl = (q & 3) * 85; a = ((q >> 6) & 3) * 85; break;   // ARGB2
+            default: a = mem(p + u);
+          }
+          if (!lum) { r = r * cr / 255 | 0; g = g * cg / 255 | 0; bl = bl * cb / 255 | 0; }
+        } else if (!lum) { r = g = bl = 0; }
+        if (a === 0 && skip) continue;
+        px(i, r, g, bl, a === 255 ? ca : (a * ca + 127) / 255 | 0);
+      }
+    }
+  }
+
+  function sgn(v, bits) { return (v << (32 - bits)) >> (32 - bits); }
+
+  // Runs a list. draw false: only what sets the bitmap handles is done (the Tracker's "bindings").
+  function run(words, count, draw) {
+    var prim = 0, have = false, px0 = 0, py0 = 0, joined = false;
+    function vertex(x, y, h, c) {
+      switch (prim) {
+        case 1: bitmap(x, y, h, c); break;
+        case 2: capsule(x, y, x, y, ps / 16); break;
+        case 3: if (have) { capsule(px0, py0, x, y, lw / 16); have = false; } else { px0 = x; py0 = y; have = true; } break;
+        case 4: if (have) capsule(px0, py0, x, y, lw / 16); px0 = x; py0 = y; have = true; break;
+        case 5: case 6: case 7: case 8:
+          if (have) { edge(prim, px0, py0, x, y, joined); joined = true; }
+          px0 = x; py0 = y; have = true; break;
+        case 9: if (have) { rect(px0, py0, x, y); have = false; } else { px0 = x; py0 = y; have = true; } break;
+      }
+    }
+    for (var n = 0; n < count; n++) {
+      var w = words[n] >>> 0, top = w >>> 30, b;
+      if (top === 1) {
+        if (draw) vertex(sgn(w >>> 15, 15) / (1 << frac), sgn(w, 15) / (1 << frac), hnd, cell);
+        continue;
+      }
+      if (top === 2) {
+        if (draw) vertex((w >>> 21) & 511, (w >>> 12) & 511, (w >>> 7) & 31, w & 127);
+        continue;
+      }
+      var v = w & 0xFFFFFF;
+      switch (w >>> 24) {
+        case 0x00: return;                                            // DISPLAY
+        case 0x01: b = handles[hnd]; b.source = w & 0x3FFFFF; b.set = true; break;
+        case 0x02: kr = (v >> 16) & 255; kg = (v >> 8) & 255; kb = v & 255; break;
+        case 0x04: cr = (v >> 16) & 255; cg = (v >> 8) & 255; cb = v & 255; break;
+        case 0x05: hnd = v & 31; break;
+        case 0x06: cell = v & 127; break;
+        case 0x07: b = handles[hnd]; b.format = (v >> 19) & 31; b.stride = (b.stride & ~1023) | ((v >> 9) & 1023); b.lh = (b.lh & ~511) | (v & 511); b.set = true; break;
+        case 0x08: b = handles[hnd]; b.wrapx = (v >> 19) & 1; b.wrapy = (v >> 18) & 1; b.w = (b.w & ~511) | ((v >> 9) & 511); b.h = (b.h & ~511) | (v & 511); break;
+        case 0x0B: bsrc = (v >> 3) & 7; bdst = v & 7; break;
+        case 0x0D: ps = v & 8191; break;
+        case 0x0E: lw = v & 4095; break;
+        case 0x0F: ka = v & 255; break;
+        case 0x10: ca = v & 255; break;
+        case 0x15: tA = sgn(v, 17); break;
+        case 0x16: tB = sgn(v, 17); break;
+        case 0x17: tC = sgn(v, 24); break;
+        case 0x18: tD = sgn(v, 17); break;
+        case 0x19: tE = sgn(v, 17); break;
+        case 0x1A: tF = sgn(v, 24); break;
+        case 0x1B: ssx = (v >> 11) & 2047; ssy = v & 2047; clip(); break;
+        case 0x1C: ssw = (v >> 12) & 4095; ssh = v & 4095; clip(); break;
+        case 0x1F: prim = v & 15; have = false; joined = false; break;
+        case 0x20: mask = v & 15; break;
+        case 0x21: prim = 0; have = false; break;
+        case 0x22: save(); break;
+        case 0x23: restore(); break;
+        case 0x26: if (draw && (v & 4)) clear(); break;
+        case 0x27: frac = v & 7; if (frac > 4) frac = 4; break;
+        case 0x28: b = handles[hnd]; b.stride = (b.stride & 1023) | (((v >> 2) & 3) << 10); b.lh = (b.lh & 511) | ((v & 3) << 9); break;
+        case 0x29: b = handles[hnd]; b.w = (b.w & 511) | (((v >> 2) & 3) << 9); b.h = (b.h & 511) | ((v & 3) << 9); break;
+        default: break;                                               // tags, stencils and the rest: the Tracker does not use them
+      }
+    }
+  }
+
+  // Draws a frame. Returns the pages of the chip's memory it wanted and did not have.
+  function render(words, count) {
+    reset();
+    missing.clear();
+    lastIdx = -1;
+    run(words, count, true);
+    return missing;
+  }
+  function bind(words, count) {
+    reset();
+    run(words, count, false);
+  }
+  // The picture for a canvas: the same pixels, opaque.
+  function present(out32) {
+    for (var i = 0, n = W * H; i < n; i++) out32[i] = fb32[i] | 0xFF000000;
+  }
+  return { render: render, bind: bind, store: store, forget: forget, forgetAll: forgetAll, present: present, fb: fb,
+           hasPage: function (p) { return pages.has(p); }, pageCount: function () { return pages.size; }, PAGE: PAGE };
+}
+if (typeof module !== 'undefined') module.exports = createFT812;
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var SYNC = 0xF5, PROTOCOL = 1;
+  var T_HELLO = 1, T_FRAME = 2, T_MEMORY = 3, T_BINDINGS = 4, T_FORGET = 5, T_BYE = 6, T_HERE = 7, T_KEY = 8;
+  var P_OPEN = 0x81, P_READ = 0x82, P_BUTTON = 0x83, P_PAD = 0x84, P_ENCODER = 0x85, P_ALIVE = 0x86, P_CLOSE = 0x87, P_REFRESH = 0x88;
+  var FILTERS = [{ usbVendorId: 0x16D0, usbProductId: 0x1118 }, { usbVendorId: 0x16D0, usbProductId: 0x1119 }];
+
+  // ---- the keys. id: the Tracker's button number (interfaceDefs.h). key: the computer's key (KeyboardEvent.code).
+  var SOFT = [0, 1, 2, 3, 4, 5, 6, 7];
+  var B = {
+    up: { id: 26, t: '▲', key: 'ArrowUp', say: 'Up' }, down: { id: 31, t: '▼', key: 'ArrowDown', say: 'Down' },
+    left: { id: 30, t: '◀', key: 'ArrowLeft', say: 'Left' }, right: { id: 32, t: '▶', key: 'ArrowRight', say: 'Right' },
+    middle: { id: 33, t: '●', key: 'Enter', say: 'Middle button' },
+    play: { id: 23, t: 'Play', key: 'Space' }, rec: { id: 28, t: 'Rec', key: 'KeyR' }, shift: { id: 29, t: 'Shift', key: 'ShiftLeft', key2: 'ShiftRight' },
+    copy: { id: 24, t: 'Copy', key: 'KeyC' }, insert: { id: 25, t: 'Insert', key: 'KeyI' }, del: { id: 27, t: 'Delete', key: 'Backspace', key2: 'Delete' },
+    note: { id: 18, t: 'Note', key: 'KeyN' }, instr: { id: 19, t: 'Instr', key: 'KeyT' }, fx1: { id: 21, t: 'FX 1', key: 'KeyF' }, fx2: { id: 20, t: 'FX 2', key: 'KeyG' },
+    menu: { id: 34, t: 'Menu', key: 'KeyM' }, fn1: { id: 35, t: 'Fn 1', key: 'F1' }, fn2: { id: 36, t: 'Fn 2', key: 'F2' }, fn3: { id: 37, t: 'Fn 3', key: 'F3' }, fn4: { id: 38, t: 'Fn 4', key: 'F4' },
+    m10: { id: 42, t: '−10', key: 'BracketLeft' }, m1: { id: 41, t: '−1', key: 'Minus' }, p1: { id: 40, t: '+1', key: 'Equal' }, p10: { id: 39, t: '+10', key: 'BracketRight' },
+    pattern: { id: 22, t: 'Pattern', key: 'KeyP' }, params: { id: 8, t: 'Params' }, perf: { id: 9, t: 'Perform' }, file: { id: 10, t: 'File' }, config: { id: 11, t: 'Config' },
+    master: { id: 12, t: 'Master' }, sload: { id: 13, t: 'Smp load' }, splay: { id: 14, t: 'Smp play' }, sedit: { id: 15, t: 'Smp edit' }, srec: { id: 16, t: 'Smp rec' }, song: { id: 17, t: 'Song' }
+  };
+  var KEYNAME = { Space: 'Space', Enter: 'Enter', Backspace: 'Backspace', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', ShiftLeft: 'Shift',
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+  function keyName(code) { return KEYNAME[code] || code.replace(/^Key|^Digit/, ''); }
+
+  var product = 0;            // 0 Mini, 1 Tracker+
+  var byButton = {}, byPad = {}, byCode = {};
+  function makeKey(def, cls) {
+    var el = document.createElement('button');
+    el.type = 'button'; el.className = 'k' + (cls ? ' ' + cls : '');
+    el.textContent = def.t;
+    el.setAttribute('aria-label', def.say || def.t);
+    if (def.key && def.key.indexOf('Arrow') !== 0) { var s = document.createElement('small'); s.textContent = keyName(def.key); el.appendChild(s); }
+    hold(el, function (down) { sendButton(def.id, down); });
+    byButton[def.id] = el;
+    if (def.key) byCode[def.key] = def.id;
+    if (def.key2) byCode[def.key2] = def.id;
+    return el;
+  }
+  function box(cls, kids) { var d = document.createElement('div'); d.className = cls; kids.forEach(function (k) { d.appendChild(k); }); return d; }
+  // A key on the page is held while the pointer is down on it, and let go wherever the pointer comes up.
+  function hold(el, fn) {
+    var isDown = false;
+    function up() { if (isDown) { isDown = false; el.classList.remove('down'); fn(false); } }
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (x) {}
+      isDown = true; el.classList.add('down'); fn(true);
+    });
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    // for a keyboard's Enter or Space on a focused key: a short press
+    el.addEventListener('keydown', function (e) { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { fn(true); setTimeout(function () { fn(false); }, 60); } } });
+  }
+  function buildKeys() {
+    byButton = {}; byPad = {}; byCode = {};
+    var soft = $('soft'), keys = $('keys'), pads = $('pads');
+    soft.textContent = ''; keys.textContent = ''; pads.textContent = '';
+    SOFT.forEach(function (id, n) { var k = makeKey({ id: id, t: String(n + 1), key: 'Digit' + (n + 1), say: 'Screen button ' + (n + 1) }); k.textContent = ''; soft.appendChild(k); });
+    var dpad = box('dpad', [makeKey(B.up, 'up'), makeKey(B.left, 'lf'), product === 0 ? makeKey(B.middle, 'md') : document.createElement('span'), makeKey(B.right, 'rt'), makeKey(B.down, 'dn')]);
+    var mid, right;
+    if (product === 0) {
+      mid = box('col', [box('grid g4', [makeKey(B.note), makeKey(B.instr), makeKey(B.fx1), makeKey(B.fx2)]),
+                        box('grid g5', [makeKey(B.menu), makeKey(B.fn1), makeKey(B.fn2), makeKey(B.fn3), makeKey(B.fn4)]),
+                        box('grid g4', [makeKey(B.m10), makeKey(B.m1), makeKey(B.p1), makeKey(B.p10)])]);
+      right = box('col', [box('grid g3', [makeKey(B.play), makeKey(B.rec), makeKey(B.shift)]), box('grid g3', [makeKey(B.copy), makeKey(B.insert), makeKey(B.del)])]);
+    } else {
+      mid = box('col', [box('grid g5', [makeKey(B.note), makeKey(B.instr), makeKey(B.fx2), makeKey(B.fx1), makeKey(B.pattern)]),
+                        box('grid g5', [makeKey(B.params), makeKey(B.perf), makeKey(B.file), makeKey(B.config), makeKey(B.master)]),
+                        box('grid g5', [makeKey(B.sload), makeKey(B.splay), makeKey(B.sedit), makeKey(B.srec), makeKey(B.song)])]);
+      var dec = document.createElement('button'), inc = document.createElement('button');
+      [[dec, '⟲', -1, 'Minus', 'Turn the dial back'], [inc, '⟳', 1, 'Equal', 'Turn the dial on']].forEach(function (d) {
+        d[0].type = 'button'; d[0].className = 'k'; d[0].textContent = d[1]; d[0].setAttribute('aria-label', d[4]);
+        var s = document.createElement('small'); s.textContent = keyName(d[3]); d[0].appendChild(s);
+        d[0].addEventListener('click', function () { sendEncoder(d[2]); });
+      });
+      right = box('col', [box('grid g3', [makeKey(B.play), makeKey(B.rec), makeKey(B.shift)]), box('grid g3', [makeKey(B.copy), makeKey(B.insert), makeKey(B.del)]), box('grid g3', [dec, document.createElement('span'), inc])]);
+      for (var p = 0; p < 48; p++) (function (p) {
+        var el = document.createElement('button'); el.type = 'button'; el.className = 'k'; el.setAttribute('aria-label', 'Pad ' + (p + 1));
+        hold(el, function (down) { send(P_PAD, [p, down ? 1 : 0]); });
+        byPad[p] = el; pads.appendChild(el);
+      })(p);
+    }
+    pads.hidden = product === 0;
+    keys.appendChild(dpad); keys.appendChild(mid); keys.appendChild(right);
+    $('model').textContent = product === 0 ? 'Tracker Mini' : 'Tracker+';
+    // the keyboard's table
+    var rows = [['1 to 8', 'the eight buttons under the screen'], ['Arrows', 'the arrows'], product === 0 ? ['Enter', 'the middle button'] : null,
+      ['Space, R', 'Play, Rec'], ['Shift', 'Shift'], ['C, I, Backspace', 'Copy, Insert, Delete'], ['N, T, F, G', 'Note, Instrument, FX 1, FX 2'],
+      product === 0 ? ['M, F1 to F4', 'Menu, Fn 1 to 4'] : ['P', 'Pattern'], product === 0 ? ['[  -  =  ]', '−10, −1, +1, +10'] : ['-  =', 'the dial, a click back or on']];
+    var tb = $('keymap'); tb.textContent = '';
+    rows.forEach(function (r) { if (!r) return; var tr = tb.insertRow(); var a = tr.insertCell(); var k = document.createElement('kbd'); k.textContent = r[0]; a.appendChild(k); tr.insertCell().textContent = r[1]; });
+  }
+
+  // ---- the screen
+  var canvas = $('screen'), ctx = canvas.getContext('2d', { alpha: false });
+  var image = ctx.createImageData(800, 480), out32 = new Uint32Array(image.data.buffer);
+  var chip = createFT812(800, 480);
+  var words = new Uint32Array(2048), count = 0, dirty = false, scheduled = false, gotFrame = false;
+  var asked = new Map();      // page of the chip's memory -> when it was asked for
+  function blank(text) {
+    ctx.fillStyle = '#05060F'; ctx.fillRect(0, 0, 800, 480);
+    ctx.fillStyle = '#A3A8D6'; ctx.font = '300 22px Lexend, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 400, 240);
+  }
+  function schedule() { dirty = true; if (!scheduled) { scheduled = true; requestAnimationFrame(draw); } }
+  function draw() {
+    scheduled = false;
+    if (!dirty || !gotFrame) return;
+    dirty = false;
+    var missing = chip.render(words, count);
+    chip.present(out32);
+    ctx.putImageData(image, 0, 0);
+    if (missing.size) askFor(missing);
+  }
+  // Asks the Tracker for the parts of the chip's memory the drawing wanted: neighbours together, and not twice in two seconds.
+  function askFor(missing) {
+    var now = performance.now(), list = [];
+    missing.forEach(function (p) { var t = asked.get(p); if (t === undefined || now - t > 2000) list.push(p); });
+    if (!list.length) return;
+    list.sort(function (a, b) { return a - b; });
+    var sent = 0, i = 0;
+    while (i < list.length && sent < 12) {
+      var a = list[i], b = a;
+      while (i + 1 < list.length && list[i + 1] === b + 1 && b - a < 15) { b = list[++i]; }
+      i++;
+      for (var p = a; p <= b; p++) asked.set(p, now);
+      var addr = a * 4096, len = (b - a + 1) * 4096;
+      send(P_READ, [addr & 255, (addr >> 8) & 255, (addr >> 16) & 255, (addr >>> 24) & 255, len & 255, (len >> 8) & 255, (len >> 16) & 255, 0]);
+      sent++;
+    }
+    if (i < list.length) setTimeout(schedule, 150);   // the rest once these have come
+  }
+
+  // ---- the port
+  var port = null, reader = null, writer = null, open = false, live = false, wantOpen = false, closing = false;
+  var lastHeard = 0, timer = null, held = new Set(), heldPads = new Set(), version = '';
+  var buf = new Uint8Array(32768), fill = 0;
+
+  function status(text, kind) { var s = $('status'); s.textContent = text; s.className = kind || ''; }
+  function send(type, body) {
+    if (!writer || !open) return;
+    var p = new Uint8Array(4 + body.length);
+    p[0] = SYNC; p[1] = type; p[2] = body.length & 255; p[3] = body.length >> 8; p.set(body, 4);
+    writer.write(p).catch(function () {});
+  }
+  function hello() { send(P_OPEN, [0x4C, 0x41, 0x52, 0x4B, PROTOCOL & 255, PROTOCOL >> 8, 30]); wantOpen = false; }
+  function sendButton(id, down) {
+    if (!live) return;
+    if (down) held.add(id); else if (!held.delete(id)) return;
+    send(P_BUTTON, [id, down ? 1 : 0]);
+  }
+  function sendEncoder(clicks) { if (live) send(P_ENCODER, [clicks & 255, (clicks >> 8) & 255]); }
+  function releaseAll() {
+    held.forEach(function (id) { send(P_BUTTON, [id, 0]); }); held.clear();
+    Object.keys(byButton).forEach(function (id) { byButton[id].classList.remove('down'); });
+  }
+
+  function light(el, down) {
+    if (!el) return;
+    if (down) { el.classList.add('lit'); el._lit = performance.now(); clearTimeout(el._off); }
+    else { var left = 110 - (performance.now() - (el._lit || 0)); clearTimeout(el._off); el._off = setTimeout(function () { el.classList.remove('lit'); }, left > 0 ? left : 0); }
+  }
+  function unlightAll() { document.querySelectorAll('.k.lit').forEach(function (el) { el.classList.remove('lit'); }); }
+
+  function packet(type, b) {
+    lastHeard = performance.now();
+    var i, n;
+    switch (type) {
+      case T_HELLO:
+        if (b.length < 8) return;
+        var texts = new TextDecoder().decode(b.subarray(8)).split('\0');
+        version = texts[0] || '';
+        if (!b[7]) { live = false; status('This page and the Tracker\'s firmware (' + version + ') don\'t speak the same version. Update whichever is older.', 'bad'); return; }
+        if (b[6] !== product || !Object.keys(byButton).length) { product = b[6]; buildKeys(); }
+        live = true; gotFrame = false; count = 0; chip.forgetAll(); asked.clear(); unlightAll();
+        status('Connected: ' + (product === 0 ? 'Tracker Mini' : 'Tracker+') + ', LarkOS ' + version + '.', 'live');
+        break;
+      case T_FRAME:
+        if (!live || b.length < 8) return;
+        n = b[4] | (b[5] << 8);
+        var runs = b[6] | (b[7] << 8), at = 8;
+        if (n > 2048) return;
+        for (i = 0; i < runs; i++) {
+          if (at + 4 > b.length) return;
+          var start = b[at] | (b[at + 1] << 8), cnt = b[at + 2] | (b[at + 3] << 8);
+          at += 4;
+          if (start + cnt > 2048 || at + cnt * 4 > b.length) return;
+          for (var k = 0; k < cnt; k++, at += 4) words[start + k] = (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0;
+        }
+        count = n; gotFrame = true; schedule();
+        break;
+      case T_MEMORY:
+        if (!live || b.length < 5) return;
+        if (chip.store((b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)) >>> 0, b.subarray(4))) schedule();
+        break;
+      case T_BINDINGS:
+        if (!live) return;
+        n = b.length >> 2;
+        var w = new Uint32Array(n);
+        for (i = 0; i < n; i++) w[i] = (b[i * 4] | (b[i * 4 + 1] << 8) | (b[i * 4 + 2] << 16) | (b[i * 4 + 3] << 24)) >>> 0;
+        chip.bind(w, n); schedule();
+        break;
+      case T_FORGET:
+        if (!live || b.length < 8) return;
+        chip.forget((b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)) >>> 0, (b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24)) >>> 0);
+        asked.clear(); schedule();
+        break;
+      case T_BYE:
+        live = false; held.clear(); unlightAll();
+        if (b[0] === 1) { wantOpen = true; if (!document.hidden) hello(); }       // it heard nothing for a while: say hello again
+        else if (b[0] === 2) { status('The Tracker is switching off.', ''); blank('The Tracker is switching off'); }
+        else { status('Remote screen was turned off on the Tracker.', ''); blank('Turned off on the Tracker'); try { localStorage.removeItem('larkRemoteAuto'); } catch (e) {} disconnect(true); }
+        break;
+      case T_KEY:
+        if (b.length >= 3) light(b[0] === 0 ? byButton[b[1]] : byPad[b[1]], b[2] !== 0);
+        break;
+    }
+  }
+  // The bytes as they come: packets start with 0xF5; anything else between them (the Tracker's log, in develop mode) is passed over.
+  function feed(chunk) {
+    if (fill + chunk.length > buf.length) {
+      var bigger = new Uint8Array(Math.max(buf.length * 2, fill + chunk.length)); bigger.set(buf.subarray(0, fill)); buf = bigger;
+    }
+    buf.set(chunk, fill); fill += chunk.length;
+    var at = 0;
+    for (;;) {
+      while (at < fill && buf[at] !== SYNC) at++;
+      if (fill - at < 4) break;
+      var len = buf[at + 2] | (buf[at + 3] << 8), type = buf[at + 1];
+      if (len > 9000 || type === 0 || type > 0x40) { at++; continue; }        // not a packet's start
+      if (fill - at < 4 + len) break;
+      try { packet(type, buf.subarray(at + 4, at + 4 + len)); } catch (e) { console.error(e); }
+      at += 4 + len;
+    }
+    if (at > 0) { buf.copyWithin(0, at, fill); fill -= at; }
+  }
+
+  async function readLoop() {
+    try {
+      for (;;) {
+        var r = await reader.read();
+        if (r.done) break;
+        if (r.value && r.value.length) feed(r.value);
+      }
+    } catch (e) { /* the cable came out, or the Tracker's USB started again */ }
+    if (!closing) lost();
+  }
+  function tick() {
+    if (!open) return;
+    if (wantOpen) { hello(); return; }
+    send(P_ALIVE, []);
+    if (performance.now() - lastHeard > 3500) {
+      if (live) { live = false; status('The Tracker is not answering…', 'bad'); }
+      hello();
+    }
+  }
+  async function connect(given) {
+    if (open || port) return;
+    try {
+      port = given || await navigator.serial.requestPort({ filters: allPorts ? [] : FILTERS });
+    } catch (e) {
+      port = null;
+      if (e && e.name === 'NotFoundError') { status('No Tracker chosen. Is Remote screen on, in Config › USB?', ''); $('allports').hidden = false; }
+      return;
+    }
+    try {
+      status('Opening…', '');
+      await port.open({ baudRate: 115200, bufferSize: 65536 });
+    } catch (e) {
+      port = null;
+      status('Could not open the port. Another program may have it: close it and try again.', 'bad');
+      return;
+    }
+    // The Tracker sends only while the computer says it is listening (DTR). Opening the port says so on most systems; say it anyway.
+    try { if (port.setSignals) await port.setSignals({ dataTerminalReady: true, requestToSend: true }); } catch (e) {}
+    closing = false; open = true; live = false; fill = 0; lastHeard = performance.now();
+    reader = port.readable.getReader(); writer = port.writable.getWriter();
+    $('connect').hidden = true; $('disconnect').hidden = false;
+    try { localStorage.setItem('larkRemoteAuto', '1'); } catch (e) {}
+    status('Saying hello…', '');
+    readLoop();
+    hello();
+    timer = setInterval(tick, 1000);
+  }
+  async function shutdown() {
+    clearInterval(timer); timer = null;
+    open = false; live = false; held.clear(); unlightAll();
+    try { if (reader) await reader.cancel(); } catch (e) {}
+    try { if (reader) reader.releaseLock(); } catch (e) {}
+    try { if (writer) { await writer.close().catch(function () {}); } } catch (e) {}
+    try { if (writer) writer.releaseLock(); } catch (e) {}
+    try { if (port) await port.close(); } catch (e) {}
+    reader = null; writer = null; port = null;
+    $('connect').hidden = false; $('disconnect').hidden = true;
+  }
+  async function disconnect(quiet) {
+    if (!port) return;
+    closing = true;
+    if (open) { releaseAll(); send(P_CLOSE, []); }
+    await shutdown();
+    if (quiet !== true) { status('Not connected.', ''); blank('Not connected'); try { localStorage.removeItem('larkRemoteAuto'); } catch (e) {} }
+  }
+  async function lost() {
+    closing = true;
+    await shutdown();
+    status('The Tracker went away. It reconnects by itself when it is back.', 'bad');
+    blank('Waiting for the Tracker');
+  }
+  async function auto() {
+    if (open || port) return;
+    try {
+      var auto = false; try { auto = localStorage.getItem('larkRemoteAuto') === '1'; } catch (e) {}
+      if (!auto) return;
+      var ports = await navigator.serial.getPorts();
+      var mine = ports.filter(function (p) { var i = p.getInfo ? p.getInfo() : {}; return i.usbVendorId === 0x16D0 && (i.usbProductId === 0x1118 || i.usbProductId === 0x1119); });
+      if (mine.length === 1) connect(mine[0]);
+    } catch (e) {}
+  }
+
+  // ---- the page
+  var allPorts = false;
+  buildKeys();
+  blank('Not connected');
+  if (!('serial' in navigator)) {
+    $('unsupported').hidden = false; $('connect').disabled = true; status('This browser can\'t reach the Tracker.', 'bad');
+  } else {
+    $('connect').addEventListener('click', function () { connect(); });
+    $('disconnect').addEventListener('click', function () { disconnect(); });
+    $('allports').addEventListener('click', function () { allPorts = true; connect(); });
+    navigator.serial.addEventListener('connect', function () { setTimeout(auto, 400); });
+    auto();
+  }
+  // the computer's keys
+  var keysDown = new Set();
+  window.addEventListener('keydown', function (e) {
+    if (!live || e.ctrlKey || e.metaKey || e.altKey) return;
+    var tag = e.target && e.target.tagName;
+    if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (product === 1 && (e.code === 'Minus' || e.code === 'Equal')) { e.preventDefault(); sendEncoder(e.code === 'Minus' ? -1 : 1); return; }
+    var id = byCode[e.code];
+    if (id === undefined) return;
+    e.preventDefault();
+    if (e.repeat || keysDown.has(e.code)) return;       // the Tracker makes its own repeats from a held key
+    keysDown.add(e.code);
+    sendButton(id, true);
+  });
+  window.addEventListener('keyup', function (e) {
+    if (!keysDown.delete(e.code)) return;
+    var id = byCode[e.code];
+    if (id !== undefined) sendButton(id, false);
+  });
+  // nothing stays held when the page is left
+  function letGo() { keysDown.clear(); releaseAll(); }
+  window.addEventListener('blur', letGo);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) letGo(); else { if (open && wantOpen) hello(); schedule(); } });
+  window.addEventListener('pagehide', function () { if (open) { releaseAll(); send(P_CLOSE, []); } });
+  // the names along the bottom of the screen are its eight buttons
+  canvas.addEventListener('pointerdown', function (e) {
+    var r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 800, y = (e.clientY - r.top) / r.height * 480;
+    if (y < 424 || !live) return;
+    var n = Math.max(0, Math.min(7, Math.floor(x / 100)));
+    sendButton(n, true);
+    var up = function () { sendButton(n, false); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  });
+
+  // the look
+  function pref(key, el, apply) {
+    try { var v = localStorage.getItem(key); if (v && el.querySelector('option[value="' + v + '"]') && v !== 'own') { el.value = v; } } catch (e) {}
+    apply(el.value);
+    el.addEventListener('change', function () { apply(el.value); try { localStorage.setItem(key, el.value); } catch (e) {} });
+  }
+  var ownUrl = null;
+  pref('larkRemoteFinish', $('finish'), function (v) { $('unit').dataset.finish = v; });
+  pref('larkRemoteBackdrop', $('backdrop'), function (v) {
+    var stage = $('stage');
+    if (v === 'own') { if (ownUrl) { stage.dataset.backdrop = 'own'; stage.style.backgroundImage = 'url("' + ownUrl + '")'; } else $('ownfile').click(); return; }
+    stage.style.backgroundImage = ''; stage.dataset.backdrop = v;
+  });
+  $('ownfile').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) { if (!ownUrl) { $('backdrop').value = 'night'; $('stage').dataset.backdrop = 'night'; } return; }
+    if (ownUrl) URL.revokeObjectURL(ownUrl);
+    ownUrl = URL.createObjectURL(f);          // stays on this computer
+    $('stage').dataset.backdrop = 'own'; $('stage').style.backgroundImage = 'url("' + ownUrl + '")';
+  });
+  $('full').addEventListener('click', function () {
+    if (document.fullscreenElement) document.exitFullscreen(); else if ($('stage').requestFullscreen) $('stage').requestFullscreen().catch(function () {});
+  });
+  $('shot').addEventListener('click', function () {
+    canvas.toBlob(function (blob) {
+      if (!blob) return;
+      var a = document.createElement('a'), d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+      a.href = URL.createObjectURL(blob);
+      a.download = 'larkos-' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + '.png';
+      a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    }, 'image/png');
+  });
+})();
+</script>
+</body>
+</html>
