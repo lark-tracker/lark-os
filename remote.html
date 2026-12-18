@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LarkOS Remote screen</title>
-<meta name="description" content="The Tracker's screen and buttons on your computer, over the USB cable. For the LarkOS beta, in Chrome or Edge.">
+<meta name="description" content="The Tracker's screen and buttons on your computer, over the USB cable. For LarkOS 1.3.0, in Chrome or Edge.">
 <!--
   LarkOS Remote screen: one file, beside index.html (it uses the site's fonts/).
 
-  The Tracker (LarkOS beta 2.4.22t and later, Config > USB > Remote screen) sends
+  The Tracker (LarkOS 1.3.0 as packaged again with it, Config > USB > Remote screen) sends
   the display lists it gives its screen chip, an FT812, over its USB serial port.
   This page opens that port with Web Serial and draws the lists as the chip does
   (createFT812, below), reading the fonts and pictures from the chip through the
@@ -70,14 +70,21 @@ p { margin: 0 0 14px; max-width: 68ch; }
 #status.live::before { content: ""; display: inline-block; width: 10px; height: 10px; background: var(--cyan); margin-right: 10px; }
 .opts { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 4px 0 18px; font-size: 15px; color: var(--muted); }
 .opts label { display: inline-flex; gap: 8px; align-items: center; }
+input[type=text] { font: 300 15px var(--tx); color: var(--face); background: var(--panel); border: 2px solid var(--dot); padding: 6px 8px; min-height: 36px; }
 select { font: 300 15px var(--tx); color: var(--face); background: var(--panel); border: 2px solid var(--dot); padding: 6px 8px; min-height: 36px; }
 
 /* the stage: a backdrop, and the remote on it */
 #stage { position: relative; padding: clamp(14px,4vw,56px); border: 3px solid var(--dot); box-shadow: 8px 8px 0 var(--indigo); background: var(--panel) center/cover no-repeat; overflow: hidden; }
-#stage[data-backdrop=night] { background: radial-gradient(circle at 20% 15%, #B9BCF0 0 1px, transparent 1.5px) 0 0/97px 89px, radial-gradient(circle at 70% 60%, #B9BCF0 0 1px, transparent 1.5px) 0 0/131px 113px, radial-gradient(circle at 45% 85%, #6FE3E1 0 1px, transparent 1.5px) 0 0/173px 151px, linear-gradient(#0C0E20, #181B3A); }
+#stage[data-backdrop=night] { background: linear-gradient(#090A1C, #181B3A); }
+#sky { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
+#unit { position: relative; }
 #stage[data-backdrop=dusk] { background: linear-gradient(#1A1640 0%, #4637A6 45%, #C55F9B 78%, #FF7AA2 100%); }
 #stage[data-backdrop=desk] { background: repeating-linear-gradient(92deg, rgba(0,0,0,.10) 0 2px, transparent 2px 46px, rgba(255,255,255,.04) 46px 47px, transparent 47px 110px), linear-gradient(#7A5236, #5C3A25); }
-#stage[data-backdrop=spot] { background: radial-gradient(ellipse 70% 60% at 50% 42%, #3A3F86 0%, #181B3A 55%, #08091A 100%); }
+#stage[data-backdrop=spot] { background: radial-gradient(ellipse 60% 55% at 50% 48%, #1C1F4A 0%, #0D0E22 60%, #05060F 100%); }
+/* bias lighting: a glow on the wall behind the remote */
+#stage[data-backdrop=spot] #unit { box-shadow: 0 0 70px 18px rgba(111,227,225,.38), 0 0 170px 70px rgba(255,122,162,.30), 0 0 320px 150px rgba(70,55,166,.55), 0 18px 0 -6px rgba(0,0,0,.35); }
+#stage[data-backdrop=spot] #unit[data-finish=none] { box-shadow: none; }
+#stage[data-backdrop=spot] #unit[data-finish=none] #glass { box-shadow: 0 0 70px 18px rgba(111,227,225,.38), 0 0 170px 70px rgba(255,122,162,.30), 0 0 320px 150px rgba(70,55,166,.55); }
 #stage[data-backdrop=plain] { background: var(--bg); }
 #stage:fullscreen { display: flex; align-items: center; justify-content: center; border: 0; padding: 3vmin; }
 #stage:fullscreen #unit { width: min(100%, calc((100vh - 6vmin) * 1.18)); }
@@ -134,7 +141,7 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
 <section class="band">
   <div class="wrap">
     <h1>Remote screen</h1>
-    <p class="intro">Your Tracker's screen and buttons, here, over the USB cable. For the LarkOS beta.</p>
+    <p class="intro">Your Tracker's screen and buttons, here, over the USB cable.</p>
 
     <div class="bar">
       <button class="btn" id="connect" type="button">Connect to the Tracker</button>
@@ -143,9 +150,11 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
     </div>
     <p class="small" id="unsupported" hidden>This needs Web Serial, which Chrome and Edge have on a computer. Safari, Firefox and phones don't.</p>
     <div class="opts">
-      <label>Remote <select id="finish"><option value="night">Night</option><option value="silver">Silver</option><option value="none">Screen and keys only</option></select></label>
-      <label>Backdrop <select id="backdrop"><option value="night">Night sky</option><option value="dusk">Dusk</option><option value="spot">Spotlight</option><option value="desk">Desk</option><option value="plain">Plain</option><option value="own">Your picture…</option></select></label>
+      <label>Style <select id="finish"><option value="night">Night</option><option value="silver">Silver</option><option value="none">Screen &amp; keys only</option></select></label>
+      <label>Backdrop <select id="backdrop"><option value="night">Night sky</option><option value="dusk">Dusk</option><option value="spot">Spotlight</option><option value="desk">Desk</option><option value="plain">Plain</option><option value="ask">Your picture…</option></select></label>
       <input type="file" id="ownfile" accept="image/*" hidden>
+      <label>Title left <input type="text" id="titleleft" maxlength="40" placeholder="LarkOS Remote" size="14"></label>
+      <label>Title right <input type="text" id="titleright" maxlength="40" placeholder="Tracker Mini" size="14"></label>
       <button class="btn quiet" id="full" type="button">Full screen</button>
       <button class="btn quiet" id="shot" type="button">Save a screenshot</button>
       <button class="btn quiet" id="sound" type="button">Hear the Tracker</button>
@@ -161,8 +170,9 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
       <div class="bar"><button class="btn" id="soundgo" type="button">Continue</button><button class="btn quiet" id="soundno" type="button">Not now</button></div>
     </dialog>
     <div id="stage" data-backdrop="night">
+      <canvas id="sky" aria-hidden="true"></canvas>
       <div id="unit" data-finish="night">
-        <div class="brand"><span>LarkOS remote</span><span id="model"></span></div>
+        <div class="brand"><span id="brandleft">LarkOS Remote</span><span id="model"></span></div>
         <div id="glass"><canvas id="screen" width="800" height="480" aria-label="The Tracker's screen"></canvas></div>
         <div class="soft" id="soft"></div>
         <div class="keys" id="keys"></div>
@@ -170,7 +180,7 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
       </div>
     </div>
     <p class="small" id="stats" style="margin:14px 0 0;min-height:1.6em"></p>
-    <p class="small" style="margin-top:6px">A key lights pink when the Tracker itself says it went down, whether you pressed it here or on the instrument. The remote is LarkOS's own drawing, not a picture of the hardware.</p>
+    <p class="small" style="margin-top:6px">A key lights pink when the Tracker itself says it went down, whether you pressed it here or on the instrument. LarkOS Remote is LarkOS's own drawing, not a picture of the hardware.</p>
   </div>
 </section>
 
@@ -178,7 +188,7 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
   <div class="wrap">
     <h2>How to</h2>
     <ol class="seq">
-      <li><p><b>Put LarkOS beta 2.4.22t or later on the Tracker.</b> The stable firmware has no Remote screen.</p></li>
+      <li><p><b>Put the current LarkOS 1.3.0 on the Tracker.</b> The first 1.3.0 packages had no Remote screen: download it again if Config › USB has no such setting.</p></li>
       <li><p><b>Turn it on:</b> Config › USB › Remote screen › On. The Tracker's USB starts again, so USB audio and MIDI drop out for a moment.</p></li>
       <li><p><b>Connect the Tracker to this computer by USB</b>, then press Connect above and choose the Tracker in the browser's list. After the first time the page finds it by itself.</p></li>
       <li><p><b>To hear it here too,</b> set Config › USB › Audio to Output on the Tracker, then press Hear the Tracker. The browser asks for the microphone permission, because the Tracker's sound arrives as a sound input; the page says so first.</p></li>
@@ -654,7 +664,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     }
     pads.hidden = product === 0;
     keys.appendChild(dpad); keys.appendChild(mid); keys.appendChild(right);
-    $('model').textContent = product === 0 ? 'Tracker Mini' : 'Tracker+';
+    titles();
     // the keyboard's table
     var rows = [['1 to 8', 'the eight buttons under the screen'], ['Arrows', 'the arrows'], product === 0 ? ['Enter', 'the middle button'] : null,
       ['Space, R', 'Play, Rec'], ['Shift', 'Shift'], ['C, I, Backspace', 'Copy, Insert, Delete'], ['N, T, F, G', 'Note, Instrument, FX 1, FX 2'],
@@ -895,7 +905,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     $('connect').hidden = true; $('disconnect').hidden = false;
     try { localStorage.setItem('larkRemoteAuto', '1'); } catch (e) {}
     status('Saying hello…', '');
-    setTimeout(function () { if (open && !live && !version) status('The Tracker does not answer. Is Remote screen on, and is its LarkOS beta as new as this page?', 'bad'); }, 4000);
+    setTimeout(function () { if (open && !live && !version) status('The Tracker does not answer. Is Remote screen on, and is its LarkOS as new as this page?', 'bad'); }, 4000);
     readLoop();
     hello();
     timer = setInterval(tick, 1000);
@@ -988,20 +998,103 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     apply(el.value);
     el.addEventListener('change', function () { apply(el.value); try { localStorage.setItem(key, el.value); } catch (e) {} });
   }
-  var ownUrl = null;
+  // the two titles on the remote: yours, or LarkOS Remote and the Tracker's name
+  function titles() {
+    var model = product === 0 ? 'Tracker Mini' : 'Tracker+';
+    $('titleright').placeholder = model;
+    $('brandleft').textContent = $('titleleft').value || 'LarkOS Remote';
+    $('model').textContent = $('titleright').value || model;
+  }
+  ['titleleft', 'titleright'].forEach(function (id) {
+    var el = $(id);
+    try { el.value = localStorage.getItem('larkRemote_' + id) || ''; } catch (e) {}
+    el.addEventListener('input', function () { titles(); try { localStorage.setItem('larkRemote_' + id, el.value); } catch (e) {} });
+  });
+  titles();
+
+  var ownUrl = null, backdropWas = 'night';
   pref('larkRemoteFinish', $('finish'), function (v) { $('unit').dataset.finish = v; });
-  pref('larkRemoteBackdrop', $('backdrop'), function (v) {
+  function setBackdrop(v) {
     var stage = $('stage');
-    if (v === 'own') { if (ownUrl) { stage.dataset.backdrop = 'own'; stage.style.backgroundImage = 'url("' + ownUrl + '")'; } else $('ownfile').click(); return; }
-    stage.style.backgroundImage = ''; stage.dataset.backdrop = v;
-  });
-  $('ownfile').addEventListener('change', function () {
-    var f = this.files && this.files[0];
-    if (!f) { if (!ownUrl) { $('backdrop').value = 'night'; $('stage').dataset.backdrop = 'night'; } return; }
-    if (ownUrl) URL.revokeObjectURL(ownUrl);
-    ownUrl = URL.createObjectURL(f);          // stays on this computer
-    $('stage').dataset.backdrop = 'own'; $('stage').style.backgroundImage = 'url("' + ownUrl + '")';
-  });
+    stage.style.backgroundImage = v === 'own' ? 'url("' + ownUrl + '")' : '';
+    stage.dataset.backdrop = v; backdropWas = v;
+    sky();
+  }
+  // "Your picture…" asks for a picture every time it is chosen. Once one is in, the list shows "Your picture" for it,
+  // and "Your picture…" stays there to choose another.
+  (function () {
+    var sel = $('backdrop'), saved = null;
+    try { saved = localStorage.getItem('larkRemoteBackdrop'); } catch (e) {}
+    if (saved && saved !== 'own' && saved !== 'ask' && sel.querySelector('option[value="' + saved + '"]')) sel.value = saved;
+    setBackdrop(sel.value);
+    sel.addEventListener('change', function () {
+      if (sel.value === 'ask') { sel.value = backdropWas; $('ownfile').value = ''; $('ownfile').click(); return; }
+      setBackdrop(sel.value);
+      if (sel.value !== 'own') { try { localStorage.setItem('larkRemoteBackdrop', sel.value); } catch (e) {} }
+    });
+    $('ownfile').addEventListener('change', function () {
+      var f = this.files && this.files[0];
+      if (!f) return;                           // cancelled: the backdrop stays as it was
+      if (ownUrl) URL.revokeObjectURL(ownUrl);
+      ownUrl = URL.createObjectURL(f);          // stays on this computer
+      if (!sel.querySelector('option[value="own"]')) {
+        var o = document.createElement('option'); o.value = 'own'; o.textContent = 'Your picture';
+        sel.insertBefore(o, sel.querySelector('option[value="ask"]'));
+      }
+      sel.value = 'own'; setBackdrop('own');
+    });
+  })();
+
+  // Night sky: stars scattered at random, twinkling, and now and then a pixel comet from right to left.
+  // Drawn small and shown large, so that it is made of pixels. Runs only while the night sky shows.
+  var skyTimer;
+  function sky() {
+    var cv = $('sky'), on = $('stage').dataset.backdrop === 'night';
+    cv.hidden = !on;
+    clearInterval(skyTimer); skyTimer = 0;
+    if (!on) return;
+    var PX = 3, g = cv.getContext('2d'), w = 0, h = 0, stars = [], comet = null, nextComet = performance.now() + 4000 + Math.random() * 8000;
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function size() {
+      var r = $('stage').getBoundingClientRect(), nw = Math.max(1, Math.round(r.width / PX)), nh = Math.max(1, Math.round(r.height / PX));
+      if (nw === w && nh === h) return;
+      w = cv.width = nw; h = cv.height = nh; stars = [];
+      var n = Math.round(w * h / 300);
+      for (var i = 0; i < n; i++) stars.push({ x: Math.floor(Math.random() * w), y: Math.floor(Math.random() * h), phase: Math.random() * 6.283, speed: 0.4 + Math.random() * 2.2,
+        base: 0.4 + Math.random() * 0.6, c: Math.random() < 0.12 ? '111,227,225' : (Math.random() < 0.1 ? '255,122,162' : '185,188,240'), big: Math.random() < 0.06 });
+    }
+    function frame() {
+      if (document.hidden) return;
+      size();
+      var t = performance.now() / 1000, i, s;
+      g.clearRect(0, 0, w, h);
+      for (i = 0; i < stars.length; i++) {
+        s = stars[i];
+        var a = still ? s.base : s.base * (0.55 + 0.45 * Math.sin(s.phase + t * s.speed));
+        g.fillStyle = 'rgba(' + s.c + ',' + a.toFixed(2) + ')';
+        g.fillRect(s.x, s.y, 1, 1);
+        if (s.big && a > 0.45) { g.fillStyle = 'rgba(' + s.c + ',' + (a * 0.45).toFixed(2) + ')'; g.fillRect(s.x - 1, s.y, 3, 1); g.fillRect(s.x, s.y - 1, 1, 3); }
+      }
+      if (still) return;
+      var now = performance.now();
+      if (!comet && now > nextComet) comet = { x: w + 4, y: Math.random() * h * 0.6, vx: -(1.6 + Math.random() * 1.6), vy: 0.25 + Math.random() * 0.5 };
+      if (comet) {
+        comet.x += comet.vx; comet.y += comet.vy;
+        for (i = 0; i < 14; i++) {              // the tail, fading and thinning behind the head
+          var tx = Math.round(comet.x - comet.vx * i * 0.9), ty = Math.round(comet.y - comet.vy * i * 0.9);
+          g.fillStyle = 'rgba(' + (i < 4 ? '246,237,218' : (i < 9 ? '111,227,225' : '70,55,166')) + ',' + (1 - i / 14).toFixed(2) + ')';
+          g.fillRect(tx, ty, 1, 1);
+          if (i < 3) g.fillRect(tx, ty + 1, 1, 1);
+        }
+        g.fillStyle = '#F6EDDA'; g.fillRect(Math.round(comet.x) - 1, Math.round(comet.y), 2, 2);
+        if (comet.x < -20 || comet.y > h + 20) { comet = null; nextComet = now + 9000 + Math.random() * 22000; }
+      }
+    }
+    frame();
+    if (!still) skyTimer = setInterval(frame, 66);
+    else window.addEventListener('resize', frame);
+  }
+  sky();
   // the Tracker's sound: its USB audio is one of the computer's sound inputs; played straight through
   var stream = null, player = null;
   function soundNote(t) { var n = $('soundnote'); n.textContent = t; n.hidden = !t; }
