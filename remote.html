@@ -8,7 +8,7 @@
 <!--
   LarkOS Remote screen: one file, beside index.html (it uses the site's fonts/).
 
-  The Tracker (LarkOS beta 2.4.20t and later, Config > USB > Remote screen) sends
+  The Tracker (LarkOS beta 2.4.21t and later, Config > USB > Remote screen) sends
   the display lists it gives its screen chip, an FT812, over its USB serial port.
   This page opens that port with Web Serial and draws the lists as the chip does
   (createFT812, below), reading the fonts and pictures from the chip through the
@@ -169,7 +169,7 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
   <div class="wrap">
     <h2>How to</h2>
     <ol class="seq">
-      <li><p><b>Put LarkOS beta 2.4.20t or later on the Tracker.</b> The stable firmware has no Remote screen.</p></li>
+      <li><p><b>Put LarkOS beta 2.4.21t or later on the Tracker.</b> The stable firmware has no Remote screen.</p></li>
       <li><p><b>Turn it on:</b> Config › USB › Remote screen › On. The Tracker's USB starts again, so USB audio and MIDI drop out for a moment.</p></li>
       <li><p><b>Connect the Tracker to this computer by USB</b>, then press Connect above and choose the Tracker in the browser's list. After the first time the page finds it by itself.</p></li>
       <li><p><b>To hear it here too,</b> set Config › USB › Audio to Output on the Tracker, then press Hear the Tracker and allow the microphone when the browser asks: the Tracker arrives as a sound input. The sound goes from the Tracker to your speakers and nowhere else.</p></li>
@@ -559,7 +559,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var SYNC = 0xF5, PROTOCOL = 1;
+  var SYNC = 0xF5, SYNC2 = 0x4C, CHECK = 0xA5, PROTOCOL = 2;
   var T_HELLO = 1, T_FRAME = 2, T_MEMORY = 3, T_BINDINGS = 4, T_FORGET = 5, T_BYE = 6, T_HERE = 7, T_KEY = 8, T_STATS = 9;
   var P_OPEN = 0x81, P_READ = 0x82, P_BUTTON = 0x83, P_PAD = 0x84, P_ENCODER = 0x85, P_ALIVE = 0x86, P_CLOSE = 0x87, P_REFRESH = 0x88;
   var FILTERS = [{ usbVendorId: 0x16D0, usbProductId: 0x1118 }, { usbVendorId: 0x16D0, usbProductId: 0x1119 }];
@@ -715,6 +715,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
   function sendButton(id, down) {
     if (!live) return;
     if (down) held.add(id); else if (!held.delete(id)) return;
+    keysSent++;
     send(P_BUTTON, [id, down ? 1 : 0]);
   }
   function sendEncoder(clicks) { if (live) send(P_ENCODER, [clicks & 255, (clicks >> 8) & 255]); }
@@ -730,7 +731,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
   }
   function unlightAll() { document.querySelectorAll('.k.lit').forEach(function (el) { el.classList.remove('lit'); }); }
 
-  var slow = false;
+  var slow = false, rxBytes = 0, skipped = 0, keysSent = 0, keysEchoed = 0, aliveAt = 0, roundTrip = -1, lastFrameAt = 0;
   function packet(type, b) {
     lastHeard = performance.now();
     if (slow && live) { slow = false; status('Connected: ' + (product === 0 ? 'Tracker Mini' : 'Tracker+') + ', LarkOS ' + version + '.', 'live'); }
@@ -757,7 +758,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
           if (start + cnt > 2048 || at + cnt * 4 > b.length) return;
           for (var k = 0; k < cnt; k++, at += 4) words[start + k] = (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0;
         }
-        count = n; gotFrame = true; schedule();
+        count = n; gotFrame = true; lastFrameAt = performance.now(); schedule();
         break;
       case T_MEMORY:
         if (!live || b.length < 5) return;
@@ -784,14 +785,20 @@ if (typeof module !== 'undefined') module.exports = createFT812;
         else { status('Remote screen was turned off on the Tracker.', ''); blank('Turned off on the Tracker'); try { localStorage.removeItem('larkRemoteAuto'); } catch (e) {} disconnect(true); }
         break;
       case T_STATS:
-        if (b.length >= 8) {
-          var passes = b[0] | (b[1] << 8), longest = (b[2] | (b[3] << 8)) / 10, bytes = (b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24)) >>> 0;
-          $('stats').textContent = 'Tracker: ' + passes + ' loops a second, slowest ' + longest.toFixed(1) + ' ms, ' + (bytes / 1024).toFixed(1) + ' KB sent. Page: ' +
-            drawn + ' pictures a second, ' + drawMs.toFixed(1) + ' ms each.';
-          drawn = 0;
+        if (b.length >= 14) {
+          var passes = (b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)) >>> 0, longest = (b[4] | (b[5] << 8)) / 10, frames = b[6] | (b[7] << 8),
+              bytes = (b[8] | (b[9] << 8) | (b[10] << 16) | (b[11] << 24)) >>> 0, heard = b[12] | (b[13] << 8);
+          $('stats').textContent = 'Tracker: ' + passes + ' loops/s, slowest ' + longest.toFixed(1) + ' ms, sent ' + frames + ' frames and ' + (bytes / 1024).toFixed(1) +
+            ' KB, heard ' + heard + ' packets. Page: got ' + (rxBytes / 1024).toFixed(1) + ' KB, passed over ' + skipped + ' bytes, drew ' + drawn + ' pictures at ' + drawMs.toFixed(1) +
+            ' ms, sent ' + keysSent + ' keys, ' + keysEchoed + ' echoed, answer in ' + (roundTrip < 0 ? '?' : roundTrip.toFixed(0)) + ' ms.';
+          drawn = 0; rxBytes = 0; keysSent = 0; keysEchoed = 0;
         }
         break;
+      case T_HERE:
+        if (aliveAt) { roundTrip = performance.now() - aliveAt; aliveAt = 0; }
+        break;
       case T_KEY:
+        keysEchoed++;
         if (b.length >= 3) light(b[0] === 0 ? byButton[b[1]] : byPad[b[1]], b[2] !== 0);
         break;
     }
@@ -803,14 +810,16 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     }
     buf.set(chunk, fill); fill += chunk.length;
     var at = 0;
+    rxBytes += chunk.length;
     for (;;) {
-      while (at < fill && buf[at] !== SYNC) at++;
-      if (fill - at < 4) break;
-      var len = buf[at + 2] | (buf[at + 3] << 8), type = buf[at + 1];
-      if (len > 9000 || type === 0 || type > 0x40) { at++; continue; }        // not a packet's start
-      if (fill - at < 4 + len) break;
-      try { packet(type, buf.subarray(at + 4, at + 4 + len)); } catch (e) { console.error(e); }
-      at += 4 + len;
+      // a packet starts F5 4C type len len check; anything else is passed over, a byte at a time
+      while (at < fill && buf[at] !== SYNC) { at++; skipped++; }
+      if (fill - at < 6) break;
+      var type = buf[at + 2], len = buf[at + 3] | (buf[at + 4] << 8);
+      if (buf[at + 1] !== SYNC2 || buf[at + 5] !== ((type ^ buf[at + 3] ^ buf[at + 4] ^ CHECK) & 255) || len > 9000) { at++; skipped++; continue; }
+      if (fill - at < 6 + len) break;
+      try { packet(type, buf.subarray(at + 6, at + 6 + len)); } catch (e) { console.error(e); }
+      at += 6 + len;
     }
     if (at > 0) { buf.copyWithin(0, at, fill); fill -= at; }
   }
@@ -828,6 +837,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
   function tick() {
     if (!open) return;
     if (wantOpen) { hello(); return; }
+    if (!aliveAt) aliveAt = performance.now();
     send(P_ALIVE, []);
     var quiet = performance.now() - lastHeard;
     // A busy Tracker (loading a project, saving) answers late. Starting over would only give it more to do:
@@ -859,6 +869,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     $('connect').hidden = true; $('disconnect').hidden = false;
     try { localStorage.setItem('larkRemoteAuto', '1'); } catch (e) {}
     status('Saying hello…', '');
+    setTimeout(function () { if (open && !live && !version) status('The Tracker does not answer. Is Remote screen on, and is its LarkOS beta as new as this page?', 'bad'); }, 4000);
     readLoop();
     hello();
     timer = setInterval(tick, 1000);
