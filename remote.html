@@ -146,9 +146,11 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
       <input type="file" id="ownfile" accept="image/*" hidden>
       <button class="btn quiet" id="full" type="button">Full screen</button>
       <button class="btn quiet" id="shot" type="button">Save a screenshot</button>
+      <button class="btn quiet" id="sound" type="button">Hear the Tracker</button>
       <button class="btn quiet" id="allports" type="button" hidden>Show every serial device</button>
     </div>
 
+    <p class="small" id="soundnote" hidden></p>
     <div id="stage" data-backdrop="night">
       <div id="unit" data-finish="night">
         <div class="brand"><span>LarkOS remote</span><span id="model"></span></div>
@@ -158,7 +160,8 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
         <div class="grid g12" id="pads" hidden></div>
       </div>
     </div>
-    <p class="small" style="margin-top:16px">A key lights pink when the Tracker itself says it went down, whether you pressed it here or on the instrument. The remote is LarkOS's own drawing, not a picture of the hardware.</p>
+    <p class="small" id="stats" style="margin:14px 0 0;min-height:1.6em"></p>
+    <p class="small" style="margin-top:6px">A key lights pink when the Tracker itself says it went down, whether you pressed it here or on the instrument. The remote is LarkOS's own drawing, not a picture of the hardware.</p>
   </div>
 </section>
 
@@ -169,7 +172,7 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
       <li><p><b>Put LarkOS beta 2.4.20t or later on the Tracker.</b> The stable firmware has no Remote screen.</p></li>
       <li><p><b>Turn it on:</b> Config › USB › Remote screen › On. The Tracker's USB starts again, so USB audio and MIDI drop out for a moment.</p></li>
       <li><p><b>Connect the Tracker to this computer by USB</b>, then press Connect above and choose the Tracker in the browser's list. After the first time the page finds it by itself.</p></li>
-      <li><p><b>To hear it too,</b> set Config › USB › Audio to Output and pick the Tracker as the computer's sound input.</p></li>
+      <li><p><b>To hear it here too,</b> set Config › USB › Audio to Output on the Tracker, then press Hear the Tracker and allow the microphone when the browser asks: the Tracker arrives as a sound input. The sound goes from the Tracker to your speakers and nowhere else.</p></li>
     </ol>
     <div class="cols">
       <div>
@@ -557,7 +560,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var SYNC = 0xF5, PROTOCOL = 1;
-  var T_HELLO = 1, T_FRAME = 2, T_MEMORY = 3, T_BINDINGS = 4, T_FORGET = 5, T_BYE = 6, T_HERE = 7, T_KEY = 8;
+  var T_HELLO = 1, T_FRAME = 2, T_MEMORY = 3, T_BINDINGS = 4, T_FORGET = 5, T_BYE = 6, T_HERE = 7, T_KEY = 8, T_STATS = 9;
   var P_OPEN = 0x81, P_READ = 0x82, P_BUTTON = 0x83, P_PAD = 0x84, P_ENCODER = 0x85, P_ALIVE = 0x86, P_CLOSE = 0x87, P_REFRESH = 0x88;
   var FILTERS = [{ usbVendorId: 0x16D0, usbProductId: 0x1118 }, { usbVendorId: 0x16D0, usbProductId: 0x1119 }];
 
@@ -657,6 +660,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
   var chip = createFT812(800, 480);
   var words = new Uint32Array(2048), count = 0, dirty = false, scheduled = false, gotFrame = false;
   var asked = new Map();      // page of the chip's memory -> when it was asked for
+  var drawMs = 0, drawn = 0;
   function blank(text) {
     ctx.fillStyle = '#05060F'; ctx.fillRect(0, 0, 800, 480);
     ctx.fillStyle = '#A3A8D6'; ctx.font = '300 22px Lexend, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -667,15 +671,19 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     scheduled = false;
     if (!dirty || !gotFrame) return;
     dirty = false;
+    var t0 = performance.now();
     var missing = chip.render(words, count);
+    drawMs = drawMs * 0.8 + (performance.now() - t0) * 0.2; drawn++;
     chip.present(out32);
     ctx.putImageData(image, 0, 0);
     if (missing.size) askFor(missing);
   }
-  // Asks the Tracker for the parts of the chip's memory the drawing wanted: neighbours together, and not twice in two seconds.
+  // Asks the Tracker for the parts of the chip's memory the drawing wanted: neighbours together, and each once.
+  // Asked again only when none has come for three seconds: the Tracker reads its chip a little at a time.
+  var lastMemory = 0;
   function askFor(missing) {
-    var now = performance.now(), list = [];
-    missing.forEach(function (p) { var t = asked.get(p); if (t === undefined || now - t > 2000) list.push(p); });
+    var now = performance.now(), list = [], stalled = now - lastMemory > 3000;
+    missing.forEach(function (p) { var t = asked.get(p); if (t === undefined || (stalled && now - t > 3000)) list.push(p); });
     if (!list.length) return;
     list.sort(function (a, b) { return a - b; });
     var sent = 0, i = 0;
@@ -722,8 +730,10 @@ if (typeof module !== 'undefined') module.exports = createFT812;
   }
   function unlightAll() { document.querySelectorAll('.k.lit').forEach(function (el) { el.classList.remove('lit'); }); }
 
+  var slow = false;
   function packet(type, b) {
     lastHeard = performance.now();
+    if (slow && live) { slow = false; status('Connected: ' + (product === 0 ? 'Tracker Mini' : 'Tracker+') + ', LarkOS ' + version + '.', 'live'); }
     var i, n;
     switch (type) {
       case T_HELLO:
@@ -732,7 +742,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
         version = texts[0] || '';
         if (!b[7]) { live = false; status('This page and the Tracker\'s firmware (' + version + ') don\'t speak the same version. Update whichever is older.', 'bad'); return; }
         if (b[6] !== product || !Object.keys(byButton).length) { product = b[6]; buildKeys(); }
-        live = true; gotFrame = false; count = 0; chip.forgetAll(); asked.clear(); unlightAll();
+        live = true; slow = false; gotFrame = false; count = 0; chip.forgetAll(); asked.clear(); unlightAll();
         status('Connected: ' + (product === 0 ? 'Tracker Mini' : 'Tracker+') + ', LarkOS ' + version + '.', 'live');
         break;
       case T_FRAME:
@@ -751,6 +761,7 @@ if (typeof module !== 'undefined') module.exports = createFT812;
         break;
       case T_MEMORY:
         if (!live || b.length < 5) return;
+        lastMemory = performance.now();
         if (chip.store((b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)) >>> 0, b.subarray(4))) schedule();
         break;
       case T_BINDINGS:
@@ -768,8 +779,17 @@ if (typeof module !== 'undefined') module.exports = createFT812;
       case T_BYE:
         live = false; held.clear(); unlightAll();
         if (b[0] === 1) { wantOpen = true; if (!document.hidden) hello(); }       // it heard nothing for a while: say hello again
+        else if (b[0] === 3) { status('The Tracker\'s USB is starting again…', ''); blank('Waiting for the Tracker'); disconnect(true); }
         else if (b[0] === 2) { status('The Tracker is switching off.', ''); blank('The Tracker is switching off'); }
         else { status('Remote screen was turned off on the Tracker.', ''); blank('Turned off on the Tracker'); try { localStorage.removeItem('larkRemoteAuto'); } catch (e) {} disconnect(true); }
+        break;
+      case T_STATS:
+        if (b.length >= 8) {
+          var passes = b[0] | (b[1] << 8), longest = (b[2] | (b[3] << 8)) / 10, bytes = (b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24)) >>> 0;
+          $('stats').textContent = 'Tracker: ' + passes + ' loops a second, slowest ' + longest.toFixed(1) + ' ms, ' + (bytes / 1024).toFixed(1) + ' KB sent. Page: ' +
+            drawn + ' pictures a second, ' + drawMs.toFixed(1) + ' ms each.';
+          drawn = 0;
+        }
         break;
       case T_KEY:
         if (b.length >= 3) light(b[0] === 0 ? byButton[b[1]] : byPad[b[1]], b[2] !== 0);
@@ -809,10 +829,11 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     if (!open) return;
     if (wantOpen) { hello(); return; }
     send(P_ALIVE, []);
-    if (performance.now() - lastHeard > 3500) {
-      if (live) { live = false; status('The Tracker is not answering…', 'bad'); }
-      hello();
-    }
+    var quiet = performance.now() - lastHeard;
+    // A busy Tracker (loading a project, saving) answers late. Starting over would only give it more to do:
+    // wait, and say hello again only after a long silence.
+    if (quiet > 5000 && live && !slow) { slow = true; status('The Tracker is busy, or not answering…', 'bad'); }
+    if (quiet > 12000) { live = false; lastHeard = performance.now(); hello(); }
   }
   async function connect(given) {
     if (open || port) return;
@@ -943,6 +964,34 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     if (ownUrl) URL.revokeObjectURL(ownUrl);
     ownUrl = URL.createObjectURL(f);          // stays on this computer
     $('stage').dataset.backdrop = 'own'; $('stage').style.backgroundImage = 'url("' + ownUrl + '")';
+  });
+  // the Tracker's sound: its USB audio is one of the computer's sound inputs; played straight through
+  var stream = null, player = null;
+  function soundNote(t) { var n = $('soundnote'); n.textContent = t; n.hidden = !t; }
+  function stopSound() {
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    if (player) { player.pause(); player.srcObject = null; }
+    stream = null; $('sound').textContent = 'Hear the Tracker';
+  }
+  $('sound').addEventListener('click', async function () {
+    if (stream) { stopSound(); soundNote(''); return; }
+    try {
+      var first = await navigator.mediaDevices.getUserMedia({ audio: true });      // the browser names the inputs only after this
+      first.getTracks().forEach(function (t) { t.stop(); });
+      var inputs = (await navigator.mediaDevices.enumerateDevices()).filter(function (x) { return x.kind === 'audioinput'; });
+      var mine = inputs.filter(function (x) { return /tracker|polyend|lark/i.test(x.label); })[0];
+      if (!mine) { soundNote('The Tracker is not among this computer\'s sound inputs. On the Tracker set Config › USB › Audio to Output, wait for it to reconnect, and try again.'); return; }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: mine.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      player = player || new Audio();
+      player.srcObject = stream;
+      await player.play();
+      stream.getTracks()[0].addEventListener('ended', function () { stopSound(); soundNote('The Tracker\'s sound went away.'); });
+      $('sound').textContent = 'Stop the sound';
+      soundNote('Playing ' + mine.label + '.');
+    } catch (e) {
+      stopSound();
+      soundNote('Could not open the sound: ' + (e && e.name === 'NotAllowedError' ? 'the browser was not allowed to use sound inputs.' : (e && e.message) || e));
+    }
   });
   $('full').addEventListener('click', function () {
     if (document.fullscreenElement) document.exitFullscreen(); else if ($('stage').requestFullscreen) $('stage').requestFullscreen().catch(function () {});
