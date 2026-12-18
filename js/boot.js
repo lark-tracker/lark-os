@@ -935,7 +935,6 @@
 
   function caption(eve, f, lay, color, o = {}) {
     eve.text('Opening last project...', (lay.waveLeft + lay.waveRight) / 2, lay.waveY + (o.dy || 44), 13, color, { align: 'center', alpha: f.reveal * f.fade * (o.alpha || 1) });
-    eve.text('v1.0.0 LarkOS', 12, 466, 12, color, { alpha: f.reveal * f.fade * (o.alpha || 1) });
   }
 
   function layoutFrom(perch, left, right, waveY, top) {
