@@ -146,11 +146,9 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
       <input type="file" id="ownfile" accept="image/*" hidden>
       <button class="btn quiet" id="full" type="button">Full screen</button>
       <button class="btn quiet" id="shot" type="button">Save a screenshot</button>
-      <button class="btn quiet" id="sound" type="button">Hear the Tracker</button>
       <button class="btn quiet" id="allports" type="button" hidden>Show every serial device</button>
     </div>
 
-    <p class="small" id="soundnote" hidden></p>
     <div id="stage" data-backdrop="night">
       <div id="unit" data-finish="night">
         <div class="brand"><span>LarkOS remote</span><span id="model"></span></div>
@@ -172,7 +170,7 @@ footer { padding: 36px max(5vw,16px) 48px; background: linear-gradient(90deg,var
       <li><p><b>Put LarkOS beta 2.4.21t or later on the Tracker.</b> The stable firmware has no Remote screen.</p></li>
       <li><p><b>Turn it on:</b> Config › USB › Remote screen › On. The Tracker's USB starts again, so USB audio and MIDI drop out for a moment.</p></li>
       <li><p><b>Connect the Tracker to this computer by USB</b>, then press Connect above and choose the Tracker in the browser's list. After the first time the page finds it by itself.</p></li>
-      <li><p><b>To hear it here too,</b> set Config › USB › Audio to Output on the Tracker, then press Hear the Tracker and allow the microphone when the browser asks: the Tracker arrives as a sound input. The sound goes from the Tracker to your speakers and nowhere else.</p></li>
+      <li><p><b>Sound stays on the Tracker.</b> This page shows the screen and the keys; listen through the Tracker's own output. To record it on the computer, set Config › USB › Audio to Output and choose the Tracker as the input in your recording program.</p></li>
     </ol>
     <div class="cols">
       <div>
@@ -975,34 +973,6 @@ if (typeof module !== 'undefined') module.exports = createFT812;
     if (ownUrl) URL.revokeObjectURL(ownUrl);
     ownUrl = URL.createObjectURL(f);          // stays on this computer
     $('stage').dataset.backdrop = 'own'; $('stage').style.backgroundImage = 'url("' + ownUrl + '")';
-  });
-  // the Tracker's sound: its USB audio is one of the computer's sound inputs; played straight through
-  var stream = null, player = null;
-  function soundNote(t) { var n = $('soundnote'); n.textContent = t; n.hidden = !t; }
-  function stopSound() {
-    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-    if (player) { player.pause(); player.srcObject = null; }
-    stream = null; $('sound').textContent = 'Hear the Tracker';
-  }
-  $('sound').addEventListener('click', async function () {
-    if (stream) { stopSound(); soundNote(''); return; }
-    try {
-      var first = await navigator.mediaDevices.getUserMedia({ audio: true });      // the browser names the inputs only after this
-      first.getTracks().forEach(function (t) { t.stop(); });
-      var inputs = (await navigator.mediaDevices.enumerateDevices()).filter(function (x) { return x.kind === 'audioinput'; });
-      var mine = inputs.filter(function (x) { return /tracker|polyend|lark/i.test(x.label); })[0];
-      if (!mine) { soundNote('The Tracker is not among this computer\'s sound inputs. On the Tracker set Config › USB › Audio to Output, wait for it to reconnect, and try again.'); return; }
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: mine.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      player = player || new Audio();
-      player.srcObject = stream;
-      await player.play();
-      stream.getTracks()[0].addEventListener('ended', function () { stopSound(); soundNote('The Tracker\'s sound went away.'); });
-      $('sound').textContent = 'Stop the sound';
-      soundNote('Playing ' + mine.label + '.');
-    } catch (e) {
-      stopSound();
-      soundNote('Could not open the sound: ' + (e && e.name === 'NotAllowedError' ? 'the browser was not allowed to use sound inputs.' : (e && e.message) || e));
-    }
   });
   $('full').addEventListener('click', function () {
     if (document.fullscreenElement) document.exitFullscreen(); else if ($('stage').requestFullscreen) $('stage').requestFullscreen().catch(function () {});
