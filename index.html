@@ -5,7 +5,7 @@
   text between the tags and upload the file again.
 
   Sections, in order, each a <section> with an id the top nav links to:
-    about (Stock, plus), harmony, tables, effects, instruments, smaller, rack, install.
+    about (Stock, plus), harmony, tables, polymetry, effects, instruments, smaller, rack, install.
   Colours and fonts: the variables under :root at the top of <style>.
 
   Other files:
@@ -27,9 +27,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LarkOS for the Tracker Mini and Tracker+</title>
-<meta name="description" content="LarkOS is free community firmware for the Polyend Tracker Mini/Tracker+: a harmony layer under every note, a granular send, a tape machine on the master bus and 14 new synth engines">
+<meta name="description" content="LarkOS is free community firmware for the Polyend Tracker Mini/Tracker+: a harmony layer under every note, Clouds and a tape machine on the master bus and 14 new synth engines">
 <meta property="og:title" content="LarkOS for the Tracker Mini">
-<meta property="og:description" content="Free community firmware: chords that know your key, Beads and Cassette on the master bus, and 14 new synth engines">
+<meta property="og:description" content="Free community firmware: chords that know your key, Clouds and Cassette on the master bus, and 14 new synth engines">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lark-tracker.github.io/lark-os/">
 <meta property="og:image" content="https://lark-tracker.github.io/lark-os/og.png">
@@ -480,7 +480,7 @@ p {
 .shot.wide {
   grid-column: 1/-1;
 }
-.shot img {
+.shot img, .shot video {
   display: block;
   width: 100%;
   height: auto;
@@ -886,7 +886,7 @@ footer b {
     padding: 14px;
     box-shadow: 5px 5px 0 var(--indigo);
   }
-  .shot img {
+  .shot img, .shot video {
     box-shadow: 5px 5px 0 var(--indigo);
   }
   .stage {
@@ -913,7 +913,7 @@ footer b {
 <header class="top">
   <a class="mark" href="#top">LarkOS</a>
   <nav aria-label="Sections">
-    <a href="#harmony">Harmony</a><a href="#tables">Tables</a><a href="#effects">Effects</a><a href="#instruments">Instruments</a><a href="#rack">Rack</a><a href="#install">Install</a><a href="https://lark-tracker.github.io/lark-os/remote">Remote</a>
+    <a href="#harmony">Harmony</a><a href="#tables">Tables</a><a href="#polymetry">Polymetry</a><a href="#effects">Effects</a><a href="#instruments">Instruments</a><a href="#rack">Rack</a><a href="#install">Install</a><a href="https://lark-tracker.github.io/lark-os/remote">Remote</a>
   </nav>
 </header>
 
@@ -924,7 +924,7 @@ footer b {
     <canvas id="boot" width="800" height="480" role="img" aria-label="The LarkOS boot animation: a pixel lark takes off from the end of the loading wave, flies over the word LarkOS, lands on the L and sings while the wave fills."></canvas>
     <button id="replay" class="ghost" type="button" hidden>Play it again</button>
   </div>
-  <p class="lead">LarkOS is free community firmware for the Polyend Tracker Mini and Tracker+. It keeps your project's key under every note, plays little sequences inside each step with LSDJ/M8-style tables, adds a live granular send that listens to the input, and sits a vintage cassette machine at the master bus. Enjoy 14 exciting new synth plugins as well as a bunch of system-level and QOL enhancements. 
+  <p class="lead">LarkOS is free community firmware for the Polyend Tracker Mini and Tracker+. It keeps your project's key under every note, plays little sequences inside each step with LSDJ/M8-style tables, adds live granular processing that listens to the input, lets every track run at its own length, and sits a vintage cassette machine at the master bus. Enjoy 14 exciting new synth plugins as well as a bunch of system-level and QOL enhancements. 
   <br> 
     <br><a href="https://www.youtube.com/watch?v=DbWYuDt4IwE">Video tour of 1.0.0</a>
     <br><br><a href="https://youtu.be/50Z8z56AJXk">Watch a video on the latest 1.3.0 features</a>
@@ -976,18 +976,39 @@ footer b {
   </div>
 </section>
 
+<section class="band" id="polymetry">
+  <div class="wrap">
+    <h2>Polymetry: every track its own length</h2>
+    <p class="intro">New in 1.3.3. Any track, sample, synth or MIDI, can come round sooner than its pattern. It plays its first steps over and over and keeps going when the pattern starts again, so twelve steps against sixteen are in a different place on every pass. All sixteen tracks can do it at once, each at its own length, and each can play forward, backward or to and fro.</p>
+
+    <div class="shots">
+      <figure class="shot wide">
+        <video src="img/polymetry.mp4" width="1600" height="960" autoplay muted loop playsinline controls preload="metadata" aria-label="The pattern editor in Rec mode while a sixteen-step pattern plays. Track 1 is 8 steps long with notes on steps 1, 3, 5 and 7; track 2 is 5 steps with notes on 2 and 4; track 3 is 9 steps with notes on 4 and 8; track 4 is 3 steps with a note on 2. A pale bar crosses every track on the pattern's step, and each of the four tracks has an orange band of its own that comes round at its own length."></video>
+        <figcaption><b>Four lengths against sixteen.</b> Tracks 1 to 4 come round every 8, 5, 9 and 3 steps. The pale bar is the pattern's playhead and crosses every track; each shortened track has an orange band on the step it is really playing, and the steps past its end are drawn dim. Drawn on a computer from the firmware's own rules for where each playhead is, not filmed from a Tracker.</figcaption>
+      </figure>
+    </div>
+
+    <div class="cols">
+      <div><h3>Track len</h3><p>The fourth button under the screen, outside Rec mode. Hold it and press + or − (turn the knob on a Tracker+) and the track under the cursor gets a length of its own; 3: 12 under the button is track 3 coming round every twelve steps. The steps past the end are kept, so making the track longer brings them back.</p></div>
+      <div><h3>Track dir</h3><p>The sixth button turns the track under the cursor: Forward, Reverse, or Ping-pong, which runs to the end and back and plays each end once. A track with a length of its own goes that way over its own steps, and one without goes over the pattern's.</p></div>
+      <div><h3>The song stays the song</h3><p>The pattern's own length still ends the pattern, so songs and exports are as long as they were. Tracks start from the top when you press Play and when another pattern takes over. Recording goes where the track is playing.</p></div>
+      <div><h3>Saved with the project</h3><p>Lengths and directions are saved for each pattern. Stock firmware opens the project and plays every track forward at the pattern's length.</p></div>
+    </div>
+  </div>
+</section>
+
 <section class="band" id="effects">
   <div class="wrap">
     <h2>Live granular processing and a vintage tape machine</h2>
-    <p class="intro">Two new master bus effects are off until you use them, a project that never touches them sounds exactly as it did. The examples below are the firmware's own Cassette code and its implementation of Émilie Gillet's amazing Beads granular module.</p>
+    <p class="intro">Two new master bus effects are off until you use them, a project that never touches them sounds exactly as it did. The examples below are the firmware's own Cassette code and Émilie Gillet's amazing Clouds granular module, run as the module runs it.</p>
     <div class="cols">
       <div>
-        <h3>Beads</h3>
-        <p>Beads chops what you feed it into grains and scatters them...including whatever you send through the audio in jack, turning your Tracker Mini into a live granular pedal! Beads sits beside the delay and the reverb as a fourth send, so the drums can have a tail while the bass stays dry. Raise a track's Beads send, or write step FX Z to set it from that step on.</p>
-        <p>Time, Size, Shape and Pitch each have a random spread. Next in the chain is Density, Feedback, Reverb, a choice of four Media, and the Send volume. Pitch moves in fourths, fifths and octaves, and its random spread sends each grain to one of them, never in between. Freeze stops writing to the buffer: mute everything underneath and the cloud carries on alone. Beads also renders as its own stem into your DAW.</p>
-        <figure class="demo" style="--in:32.8%">
-          <a class="clip wide" href="audio/fx-beads.mp3">Beads <span>two bars dry, then the send goes up</span><i aria-hidden="true"></i></a>
-          <figcaption>Rings' "Sympathetic" model on its own for two bars. At the pink tick, the track's Beads send goes to 100 and the grains gather within a second. When the arpeggio stops, the strings and the cloud ring on into the fade. Size 85, Density 95, Feedback 60, Reverb 60, Time 35, and Pitch random 50 so the grains land on fourths, fifths and octaves; the rest at their defaults.</figcaption>
+        <h3>Clouds</h3>
+        <p>New in 1.3.3, Clouds takes Beads' place. It records the last second or so of whatever you feed it, chops that into grains and scatters them...including whatever you send through the audio in jack, turning your Tracker Mini into a live granular pedal! Clouds sits on the master bus, and every mixer channel is either Clouds On or Clouds Off, so a synth can turn to mist while the drums stay as they were. Hold the middle button on a mixer page (Insert on a Tracker+) to choose the channels, then raise Dry/Wet, or write step FX Z to set it from that step on.</p>
+        <p>The controls are named as on the module and have two Master pages of their own: Position, Size, Pitch, Density and Texture, then Dry/Wet, Spread, Feedback and Reverb, the four things the module's Blend knob sets. All four modes are here (Granular, Stretch, Loop delay and Spectral) and all four qualities, from one second of 16-bit stereo to eight seconds of 8-bit mono. Freeze stops the recording: mute everything underneath and the cloud carries on alone, and step FX K does it from a step. Trig sends a clock at the tempo into the module's Trig input.</p>
+        <figure class="demo" style="--in:33.8%">
+          <a class="clip wide" href="audio/fx-clouds.mp3">Clouds <span>two bars dry, then Dry/Wet goes up</span><i aria-hidden="true"></i></a>
+          <figcaption>Rings' "Sympathetic" model on its own for two bars. At the pink tick a Z step takes Dry/Wet to 60, and the cloud is there at once: Clouds has been listening all along, as the module does. At the end of the fourth bar Rings is cut, and what rings on into the fade is Clouds alone. Clouds is set as a new project has it: Position 30, Size 60, Pitch up an octave, Density 50, Texture 60, Spread 100, Feedback 45, Reverb 80.</figcaption>
         </figure>
       </div>
       <div>
@@ -1219,9 +1240,9 @@ footer b {
       <li><b>Undo goes back 39 steps</b> in a pattern, compared to stock CE's 19.</li>
       <li><b>Jump through long folders.</b> In any file browser, Shift with the arrows or the dial jumps to the next run of names starting with a different character.</li>
       <li><b>One loudness for every preset of all LarkOS synths</b>, checked by an on-device test, so changing preset doesn't change the mix.</li>
-      <li><b>Effects saved with the project.</b> All twenty-three Beads and Cassette values travel with it.</li>
-      <li><b>Beads as its own stem</b> in stem export, beside the delay, the reverb and the master.</li>
-      <li><b>The input stays awake</b> when Beads is the only send doing anything.</li>
+      <li><b>Effects saved with the project.</b> Every Clouds and Cassette setting travels with it, and so does which channels go through Clouds.</li>
+      <li><b>A Clouds stem</b> in stem export: the whole mix after Clouds, beside the delay, the reverb and the master.</li>
+      <li><b>Line In goes through Clouds too.</b> It has a mixer channel of its own to turn Clouds On.</li>
     </ul>
   </div>
 </section>
